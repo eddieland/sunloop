@@ -1,17 +1,23 @@
-import { Quaternion, Vector3 } from 'three'
+import { Object3D, Quaternion, Vector3 } from 'three'
 import type { PerspectiveCamera, Mesh } from 'three'
 import { uniform } from 'three/tsl'
 
 import { ease, tau } from './bay.ts'
-import { model } from './model.ts'
 import { tide, strain } from './pace.ts'
 import { cream, gold, Paint, red } from './paint.ts'
 import type { Swim } from './swim.ts'
 
-export const [arm, nails] = await Promise.all([
-    model(new URL('./art/arm.bin', import.meta.url)),
-    model(new URL('./art/nails.bin', import.meta.url)),
-])
+// Swim.y already follows the swell. A slight forward tilt keeps the
+// shoulders near the waterline, independent of where the swimmer looks.
+export class Torso extends Object3D {
+    positionArms(s: Swim, cam: PerspectiveCamera, rung: number, rail: number, contact: number) {
+        this.position.set(s.x, s.y + 0.436 * rung, s.z + 0.237 * rail - 0.124 * rung)
+        // Follow the body's descent even if the swimmer looks back up.
+        const pitch = -0.09 - 0.59 * ease(s.time, tide.gather, tide.gather + 9)
+        // The wheel and the climbing poses have their own points of contact.
+        this.rotation.set(pitch + (cam.rotation.x - pitch) * contact, -s.yaw, cam.rotation.z * contact, 'YXZ')
+    }
+}
 
 export function band() {
     const p = new Paint()
@@ -60,19 +66,21 @@ export class Elbow {
             .set(side * (0.248 + 0.23 * wide), -0.42, 0.03)
             .sub(hand.position)
             .normalize()
-        const shoulder = this.shoulder
-        shoulder
-            .set(0.19 * side, -0.295, 0.112)
-            .sub(hand.position)
-            .addScaledVector(direction, -0.302)
-            .normalize()
         direction.applyQuaternion(this.inverse.copy(hand.quaternion).invert())
         direction.x *= -side
         direction.multiplyScalar(amount)
         direction.z += 1 - amount
         direction.normalize()
-        shoulder.applyQuaternion(this.inverse)
+        // Solve the upper arm to a fixed shoulder in torso space. The shader
+        // bends about the band at 49 mm and the elbow at 290 mm. Keep the
+        // last part of the mesh behind the shoulder when looking straight down.
+        const shoulder = this.shoulder
+            .set(0.22 * side, -0.29, 0.29)
+            .sub(hand.position)
+            .applyQuaternion(this.inverse)
         shoulder.x *= -side
+        shoulder.z -= 0.049
+        shoulder.addScaledVector(direction, 0.049 - 0.29).multiplyScalar(1 / (0.43 - 0.29))
         shoulder.sub(direction).multiplyScalar(amount)
     }
 }

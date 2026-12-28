@@ -265,10 +265,16 @@ function input(view: View) {
         id = -1
     })
     function key(e: KeyboardEvent) {
+        // Holding Enter must not activate the next button when a dialog
+        // changes focus. Keep the browser's normal first press and Tab order.
+        const k = e.key.toLowerCase()
+        if (k === 'enter' && e.repeat) {
+            e.preventDefault()
+            return
+        }
         if (title || menu.open || chart.open || s.finished) {
             return
         }
-        const k = e.key.toLowerCase()
         if (k === ' ') {
             e.preventDefault()
         }

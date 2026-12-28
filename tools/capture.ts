@@ -88,19 +88,53 @@ async function capture(page: Page, directory: string, moment: Moment) {
     assert.ok(counts.drawCalls > 0 && counts.triangles > 0 && counts.colors > 10, `Blank frame at ${path}`)
 }
 
+// Playwright marks subsequent downs before keyup as auto-repeats.
+async function holdEnter(page: Page) {
+    await page.keyboard.down('Enter')
+    await page.keyboard.down('Enter')
+    await page.keyboard.down('Enter')
+    await page.keyboard.up('Enter')
+}
+
 async function checkEnter(page: Page) {
-    await page.evaluate(() => sunloop.start(0, []))
-    await page.keyboard.press('e')
-    await page.waitForSelector('#chart[open]')
-    await page.keyboard.press('Enter')
+    await page.evaluate(() => {
+        sunloop.start(0, [])
+        // Redraw the HUD so Explore is visible again after the last shot.
+        sunloop.frame(innerWidth, innerHeight)
+    })
+    await page.focus('#map')
+    await holdEnter(page)
+    assert.ok(await page.evaluate(() => document.activeElement?.matches('#places button:first-child')))
+    assert.equal(await page.evaluate(() => sunloop.swim.trip), null)
+    await holdEnter(page)
     assert.equal(await page.evaluate(() => sunloop.swim.trip), 'bell')
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'map')
 
     await page.evaluate((pose) => {
         sunloop.start(35 / 60, [])
         Object.assign(sunloop.swim, pose)
     }, cove)
+    await holdEnter(page)
+    assert.deepEqual(
+        await page.evaluate(() => ({
+            tries: sunloop.swim.hand.tries,
+            trip: sunloop.swim.trip,
+            open: document.querySelector('#chart')?.hasAttribute('open'),
+            focus: document.activeElement?.id,
+        })),
+        { tries: 1, trip: null, open: false, focus: 'map' },
+    )
+    // Release and press again. The focused button is still keyboard accessible.
     await page.keyboard.press('Enter')
-    assert.equal(await page.evaluate(() => sunloop.swim.hand.tries), 1)
+    await page.waitForSelector('#chart[open]')
+    await page.keyboard.press('Enter')
+    assert.equal(await page.evaluate(() => sunloop.swim.trip), 'bell')
+
+    await page.keyboard.press('e')
+    await page.waitForSelector('#chart[open]')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    assert.equal(await page.evaluate(() => sunloop.swim.trip), 'kite')
 }
 
 async function series(browser: Browser, url: string, width: number, height: number) {

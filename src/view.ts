@@ -12,6 +12,7 @@ import { ridges, cape } from './hills.ts'
 import { impression } from './holiday.ts'
 import { Lens, snow } from './lens.tsl.ts'
 import { Light } from './light.tsl.ts'
+import { model } from './model.ts'
 import { Oarback } from './oar.tsl.ts'
 import { actions, strain, course, tide, reprieve, finalRun } from './pace.ts'
 import { add, cream, gold, hash, ink, Paint, red } from './paint.ts'
@@ -21,8 +22,13 @@ import { school } from './shoal.ts'
 import { skin } from './skin.tsl.ts'
 import { lace, droplets, sheet, spray } from './spray.tsl.ts'
 import { strand, washing } from './strand.ts'
-import { arm, nails, band, nick, reach, Elbow } from './stroke.ts'
+import { band, nick, reach, Elbow, Torso } from './stroke.ts'
 import type { Swim } from './swim.ts'
+
+const [arm, nails] = await Promise.all([
+    model(new URL('./art/arm.bin', import.meta.url)),
+    model(new URL('./art/nails.bin', import.meta.url)),
+])
 
 function birds(group: number) {
     const p = new Paint()
@@ -130,8 +136,9 @@ export class View {
     readonly cove = hatch(this.scene, this.light.paint, this.light.patina, this.light.glimmer)
     readonly port = new Elbow()
     readonly starboard = new Elbow()
-    readonly left = add(this.camera, 'port', arm, skin(this.light, -1, this.port))
-    readonly right = add(this.camera, 'starboard', arm, skin(this.light, 1, this.starboard))
+    readonly torso = new Torso()
+    readonly left = add(this.torso, 'port', arm, skin(this.light, -1, this.port))
+    readonly right = add(this.torso, 'starboard', arm, skin(this.light, 1, this.starboard))
     readonly tear = add(this.right, 'crease', nick(), this.light.hands)
     readonly lens = new Lens(this.light)
     readonly dust = add(this.scene, 'plankton', snow(1600), this.lens.dust)
@@ -202,7 +209,7 @@ export class View {
         this.gfx = gfx
         this.scene.name = 'sunloop-pippin-bay'
         this.camera.name = 'sunloop-swimmer'
-        this.scene.add(this.camera)
+        this.scene.add(this.camera, this.torso)
         add(this.ship, 'hull', launch, this.light.hull)
         add(this.ship, 'linen', sails, this.light.linen)
         this.sky.renderOrder = -10
@@ -288,7 +295,6 @@ export class View {
         const rail = s.aboard
             ? (1 - s.boarding) * ease(clock - s.arrived, 0, 0.85) * (1 - ease(t, tide.gather, tide.below))
             : 0
-        cam.position.set(s.x, title ? 1.14 : s.y + bob + 0.436 * rung, s.z + 0.237 * rail - 0.124 * rung)
         cam.rotation.set(
             title
                 ? cam.aspect > 1
@@ -303,7 +309,11 @@ export class View {
         this.left.visible = !title && (!s.aboard || climbing) && !s.finished
         this.tear.visible = s.hand.hurt
         const climbingPier = rung * ease(-Math.cos(s.yaw), 0.82, 0.98) * (1 - ease(Math.abs(s.pitch + 0.53), 0.1, 0.4))
-        this.light.squeeze.value = s.hand.grip + climbingPier
+        const grip = s.hand.grip + climbingPier
+        this.light.squeeze.value = grip
+        this.torso.positionArms(s, cam, rung, rail, climbing ? 1 : grip)
+        cam.position.copy(this.torso.position)
+        cam.position.y = title ? 1.14 : cam.position.y + bob
         const age = clock - s.arrived
         this.light.brace.value = climbing ? ease(age, 0.58, 1.35) * (1 - ease(age, strain.printS, 2.44)) : 0
         this.light.cycle.value = s.stroke
@@ -345,14 +355,14 @@ export class View {
         if (climbing) {
             // Follow the rail itself in the swell, including the heel of the hull.
             this.ship.localToWorld(this.palm.set(1.34, 0.505, 1.095))
-            cam.worldToLocal(this.palm)
+            this.torso.worldToLocal(this.palm)
         }
         if (climbingPier) {
-            cam.worldToLocal(this.palm.set(s.pierX + 0.337, s.pierY + 0.91, s.pierZ - 0.75))
+            this.torso.worldToLocal(this.palm.set(s.pierX + 0.337, s.pierY + 0.91, s.pierZ - 0.75))
         }
         reach(this.left, this.port, cam, s, -1, amplitude, this.palm, climbingPier)
         if (climbingPier) {
-            cam.worldToLocal(this.palm.set(s.pierX - 0.337, s.pierY + 0.91, s.pierZ - 0.75))
+            this.torso.worldToLocal(this.palm.set(s.pierX - 0.337, s.pierY + 0.91, s.pierZ - 0.75))
         }
         reach(this.right, this.starboard, cam, s, 1, amplitude, this.palm, climbingPier)
         this.wake.visible = (t >= tide.stern && t < tide.undertow) || s.aboard
@@ -533,7 +543,7 @@ export class View {
             this.water.visible = false
             this.drops.visible = false
             this.dust.visible = false
-            this.camera.visible = false
+            this.torso.visible = false
             this.skyline.visible = false
             this.sky.visible = false
             this.light.focus.render(this.gfx.renderer, cam)
@@ -569,7 +579,7 @@ export class View {
                 this.grass.visible = plants
                 this.school.visible = fish
             }
-            this.camera.visible = true
+            this.torso.visible = true
             this.water.visible = true
             this.beads.visible = beads
             this.drops.visible = drops
