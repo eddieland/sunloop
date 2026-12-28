@@ -14,3 +14,7 @@ the binary layout. The same left hand is mirrored and posed separately for the r
 `launch.bin` and `sails.bin` are original meshes made with Blender 4.3.2. Run `blender -b -t 4 --python launch.py`
 beside `sculpt.py`. Each strake and each panel of cloth has thickness and a beveled edge. The rigging and deck fittings
 are built by `../rig.ts`. All are CC0 1.0.
+
+The 135 m Oarback is an original Blender 4.3.2 model. Rebuild `oar.bin` here with `blender -b -t 4 --python oar.py`. The
+last byte of each vertex carries the jaw weight about 100 or identifies a socket (221) or eye (255). The dorsal scutes,
+gills, paired oars, flukes and combs share a draw with the body.

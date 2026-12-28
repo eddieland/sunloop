@@ -19,7 +19,13 @@ export function carryAlong(s: Swim) {
     s.shipX += (x + (boat ? -1.9 + 5 * sink : 3.6) - s.shipX) * a
     s.shipZ += (z - (boat ? 9.45 : 8.8) - s.shipZ) * a
     s.shipY += (-11 * ease(t, finalRun.release, finalRun.sailBelow) - s.shipY) * a
-    s.penX += (x + (pen ? 0 : 5.4) - s.penX) * a
+    // Let the boat drift into the same water as the eye before it slips by.
+    const cross = ease(t, 365, 379)
+    const lose = ease(t, 379, 389)
+    s.shipX += (x + 7.6 + 14 * lose - s.shipX) * cross
+    s.shipY += (s.y - 7.2 + 8 * lose - s.shipY) * cross
+    s.shipZ += (z - 19 + 5 * lose - s.shipZ) * cross
+    s.penX += (x + (pen ? -9 * ease(t, 368, 377) : 5.4) - s.penX) * a
     s.penZ += (z + (pen ? 0 : 1) - s.penZ) * a
     s.penY += ((pen ? s.y + 0.49 - 0.93 * Math.sin(4.7 * sink) : -4 * sink) - s.penY) * a
     s.pierX += (x + (s.choice === 'pier' ? 0 : -6) - s.pierX) * a
@@ -92,6 +98,14 @@ export function glance(s: Swim) {
             yaw = s.finalYaw + delta(yaw - s.finalYaw) * drift
         }
     }
+    // Once the individual last view has had its beat, follow the ship
+    // down to the approaching head. Keep the horizon level during the turn.
+    const track = ease(t, 359, 369)
+    yaw += delta(-yaw) * track
+    pitch += (-0.68 - pitch) * track
     const dt = s.clock.stepS
-    s.look(delta(yaw - s.yaw) * dt * (t < finalRun.release ? 0.49 : 0.9), (pitch - s.pitch) * dt * 0.48)
+    s.look(
+        delta(yaw - s.yaw) * dt * (t < finalRun.release ? 0.49 : 0.9),
+        (pitch - s.pitch) * dt * (0.48 + 0.41 * track),
+    )
 }

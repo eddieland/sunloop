@@ -278,3 +278,26 @@ test('the guide and the ebb keep the eye outside the shore, piles, steps, bell a
         }
     }
 })
+
+test('every last view finds the same bearing even while swimming, and yields to look', () => {
+    for (const [stop] of entries) {
+        const s = new Swim()
+        visit(s, stop)
+        until(s, 354 + reprieve[stop])
+        s.forward = 1
+        s.yaw = 2.78
+        s.pitch = 1.43
+        until(s, 378 + reprieve[stop])
+        for (let frame = 0; frame < 6 * pace.hz; frame++) {
+            assert.ok(Math.abs(s.pitch + 0.68) < 0.02 && Math.abs(s.yaw) < 0.02, stop)
+            s.tick()
+        }
+        s.looked = s.clock.timeS
+        s.look(-1.7, 1.2)
+        until(s, 386 + reprieve[stop])
+        assert.ok(s.pitch > 0.49 && s.yaw < -1.69, stop)
+        s.turn = 1
+        until(s, 388 + reprieve[stop])
+        assert.ok(s.pitch > 0.49 && s.yaw > 2.1, stop)
+    }
+})

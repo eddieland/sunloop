@@ -30,3 +30,15 @@ after switching Lower detail off.
 A still can show contact. Play through the grip and the last slow turn to judge their timing. Listen on a phone, too. A
 Web Audio clock check reached tick 24,120 at 402.03 seconds without drawing. That leaves the sound of the 41 Hz note on
 a small speaker and the feel of breathing during a stroke to check by ear.
+
+## Give the silhouette time to turn
+
+The first studies were a broad four-finned swimmer, a ribbon fish and a skirted cephalopod. The first can be read from
+either side of the water. Its low row of scutes passes for a reef. The pairs of fins move out of phase and the flukes
+follow the turn. From the front the brows and combs stay in view after the tail is lost. Each globe is 7.9 m across,
+just wider than the hull is long. The throat is the inside of that same head.
+
+Keep the cloud at 226 and the glimpse of the back at 246–264. The long pass starts off the shelf at 300. Leave blue
+between passes. The first involuntary dip shows the turn from above. Give each choice its own last glance, then let the
+boat drift off the right brow. Tests follow the default bearing from 378 through 384 even while moving. A look still
+wins. In portrait the pen used to fence off both eyes, so it rolls clear before the approach.

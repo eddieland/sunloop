@@ -12,9 +12,9 @@ import { ridges, cape } from './hills.ts'
 import { impression } from './holiday.ts'
 import { Lens, snow } from './lens.tsl.ts'
 import { Light } from './light.tsl.ts'
+import { Oarback } from './oar.tsl.ts'
 import { actions, strain, course, tide, reprieve, finalRun } from './pace.ts'
 import { add, cream, gold, hash, ink, Paint, red } from './paint.ts'
-import { Pleater } from './pleater.tsl.ts'
 import type { Gfx } from './renderer.ts'
 import { boat, launch, sails } from './rig.ts'
 import { school } from './shoal.ts'
@@ -158,7 +158,7 @@ export class View {
     readonly beach = add(this.scene, 'tide-line', this.sandbar(false), this.light.dune)
     readonly school = add(this.scene, 'minnows', this.bream(false), this.light.fish)
     readonly gulls = [0, 1, 2].map((i) => add(this.scene, `gulls-${i}`, birds(i), this.light.paint))
-    readonly animal = new Pleater(this.light)
+    readonly animal = new Oarback(this.light)
     readonly skyline = add(this.scene, 'headlands', ridges(), this.light.paint)
     readonly reef = add(this.scene, 'breakwater', cove(), this.light.coast)
     readonly dock = add(this.scene, 'posts', this.pilings(false), this.light.hull)
@@ -171,8 +171,7 @@ export class View {
     ]
     readonly floor = add(this.scene, 'sand', shelf(), this.light.sand)
     readonly grass = add(this.scene, 'grass', kelp(), this.light.grass)
-    readonly folds = new PlaneGeometry(1, 1, 14 * 24, 82)
-    readonly deep = add(this.scene, 'pleats', this.animal.geometry, this.animal.material)
+    readonly deep = add(this.scene, 'oars', this.animal.geometry, this.animal.material)
     readonly sinking = add(this.scene, 'escaped-air', snow(128), this.lens.trail)
     readonly bubbles = add(this.scene, 'bubbles', snow(144), this.lens.trail)
     readonly spill = add(this.scene, 'spill', snow(1560), this.lens.sand)
@@ -247,7 +246,6 @@ export class View {
         return g
     }
     resize(w: number, h: number, ratio: number) {
-        this.deep.geometry = this.low ? this.folds : this.animal.geometry
         this.dock.geometry = this.pilings(this.low)
         this.beach.geometry = this.sandbar(this.low)
         this.school.geometry = this.bream(this.low)
@@ -413,9 +411,8 @@ export class View {
         this.floor.visible = s.offset < 76
         this.grass.visible = s.offset < 48
         this.grass.geometry.setDrawRange(0, this.low ? 59328 : Infinity)
-        this.deep.visible = t >= tide.measure
-        this.deep.position.set(0, -2, -course.sweepM - 24)
-        this.animal.update(s)
+        this.animal.update(s, this.deep)
+        this.deep.layers.mask = t >= 300 && t < 328 ? 3 : 1
         this.bubbles.visible = (t >= tide.backwash && t < tide.lull) || s.inPen
         this.bubbles.position.set(s.startX + Math.min(7, (t - tide.backwash) * 0.58), 0, s.startZ - 5)
         if (s.inPen) {

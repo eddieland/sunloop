@@ -451,7 +451,7 @@ export class Swim {
             this.clock.timeS - this.looked > actions.graceS &&
             (!this.attached || t >= finalRun.release) &&
             !this.trip &&
-            (this.idle > pace.idleS || this.following || t >= tide.below) &&
+            (this.idle > pace.idleS || this.following || t >= finalRun.release) &&
             t >= finalRun.pull &&
             this.turn === 0 &&
             this.tilt === 0
