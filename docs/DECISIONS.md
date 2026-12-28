@@ -54,3 +54,13 @@ increases.
 For a strip, start with forward set to 1 and no guide. Draw ticks 89 to 166 at seven-tick intervals at both aspect
 ratios. The first portrait pass showed foam stretching back like a web, and the wide pass hid the start of recovery. Cut
 the foam back to the wrists, bring the fingers up sooner and check that the thumbs clear each other.
+
+## Break the reflection before warming the skin
+
+At tick 138 on the forward strip a single highlight used to run from the wrist to the elbow. Keep the specular response
+small, break it with pores and put the bright points on separate beads. The travelling film follows the local wave
+heights. Depth takes the gloss away. The hair needs very low contrast, especially against pale skin below the surface.
+
+The thumbnail used to be about 3 mm below the thumb. Fit each plate to the remeshed digit with rays in Blender. The back
+of the hand carries the vein colour, the raised tendons and the short folds. Keep the inside of the wrist paler. Compare
+ticks 138 and 152 at 1600 × 1000, and tick 99 with forward and dive held at 1120 × 700.

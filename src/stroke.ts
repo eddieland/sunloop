@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import type { PerspectiveCamera, Mesh } from 'three'
+import { uniform } from 'three/tsl'
 
 import { ease, tau } from './bay.ts'
 import { model } from './model.ts'
@@ -49,6 +50,7 @@ export function nick() {
 // The wrist leads. Rotate the forearm back toward an elbow in swimmer
 // space independently of the feathering palm. Never rotate a rail grip.
 export class Elbow {
+    readonly runoff = uniform(0)
     readonly axis = new Vector3(0, 0, 1)
     readonly shoulder = new Vector3()
     readonly inverse = new Quaternion()
@@ -88,6 +90,10 @@ export function reach(
     ladder: number,
 ) {
     const c = s.cycle
+    const since = s.clock.timeS - s.gasp
+    const exit = since >= 0 ? 1 - ease(since, 0.02, 0.94) : 0
+    const shed = ease(c.phase, 0.36, 0.48) * (1 - ease(c.phase, 0.48, 0.91))
+    elbow.runoff.value = Math.max(exit, shed * s.effort)
     const weak = side > 0 && s.hand.hurt
     const power = s.effort * (weak ? 1 - strain.weaker : 1)
     const rest = motion * Math.sin(s.breath + side) * 0.018

@@ -120,7 +120,7 @@ export function spray(light: Light, side: number) {
     const slide = seed.x.mul(0.19).sub(0.135).add(age.mul(0.067))
     const bead = vec3(u.mul(0.038), cos(u.mul(1.42)).mul(slide.mul(0.046).add(0.023)), slide)
     const stuck = seed.z.lessThan(0.23).select(1, 0)
-    const size = arc.mul(stuck.max(strength))
+    const size = arc.mul(stuck.mul(light.below.oneMinus()).max(strength))
     m.positionNode = positionGeometry.mul(size).add(mix(lifted, bead, stuck))
     const view = normalize(cameraPosition.sub(positionWorld))
     const fresnel = pow(dot(normalWorld, view).abs().oneMinus().clamp(), 1.6)

@@ -134,11 +134,39 @@ def hand():
             v.co.y += rise*min(1,y/8)*min(1,(98-a)/8)
     modifier(skin,'DECIMATE',ratio=min(1,49000/len(skin.data.polygons)))
     modifier(skin,'SMOOTH',factor=0.45,iterations=2)
+    # Work in anatomical coordinates. Keep the paired extensor ridges
+    # separate on the dorsum and softer towards the wrist.
+    def mark(d, width):
+        return math.exp(-(d/width)**2)
+    for v in skin.data.vertices:
+        x,y,z = v.co
+        if y > 0 and -80 < z < 62:
+            fade = min(1,y/7)*mark(z+29,51)
+            for k in (-31,-11,11,31):
+                line = x-k*(.6-.0044*z)
+                v.co.y += fade*(.96*mark(line,2.9)-.43*mark(line-4,2.2))
     def color(p,n,ao):
         x,y,z=p
-        knuckle = math.exp(-((z+86)/10)**2) + math.exp(-((z+125)/9)**2)
-        shade = 1-ao*0.57
-        return tuple(shade*c for c in (244,151-14*knuckle,104-9*knuckle))
+        a = -z
+        back = max(0,n.y)
+        palm = max(0,-n.y)
+        shade = 1-ao*.79
+        bump = 0
+        for k in (-31,-11,11,31):
+            bump += mark(x-k,8)*mark(a-83,9)
+        tip = min(1,max(0,(a-137+max(0,-x-21))/23))
+        joint = mark(a-121+max(0,-x-21)*.43,6)
+        thumb = mark(x-66,12)*mark(a-97,14)
+        red = min(1,.88*bump+.62*joint+.68*tip+thumb)
+        inner = palm*(.42+.58*mark(a,67))
+        vessel = x-14*sin(z*.026)-4*sin(z*.088)-.93*cos(z*.21)
+        veins = mark(vessel,2.7)*mark(z-36,87)
+        veins += mark(vessel-12+9*sin(z*.031),1.8)*mark(z+16,48)
+        veins += mark(x+20-5*cos(z*.053),2.8)*mark(z-86,111)
+        blue = veins*back
+        flush = .023*sin(z*.17+x*.26)*cos(.16*x-.27*y)+.014*sin(x*.79+y*.41+z*.33)
+        return tuple((shade+flush)*c for c in (211+15*red+18*inner-30*blue,
+                151-28*red+34*inner-6*blue,131-13*red+32*inner+2*blue))
     baked(skin,'arm',color,0.001,18)
     nails=[]
     for i, (_,x,y,w,_) in enumerate(digits):
@@ -147,7 +175,23 @@ def hand():
                                     for t,r in [(-6,0.24),(-5.6,0.5),(0,0.61),(4.3,0.56),(5,0.26)]]))
     nails.append(loft('Thumbnail',[(95+t,65, -19-t*0.39,r,1.5)
                                    for t,r in [(-7,3),(-6,6),(2,7),(6,6),(7,3)]]))
-    baked(join(nails),'nails',lambda p,n,a:(255,192,161),0.001,2)
+    # Lay the plates over the actual remeshed fingertips. An analytic height
+    # left most of the thumb plate and the little finger under the skin.
+    top = BVHTree.FromPolygons([v.co for v in skin.data.vertices],
+                               [f.vertices[:] for f in skin.data.polygons])
+    for i, plate in enumerate(nails):
+        for v in plate.data.vertices:
+            x,y,z = v.co
+            q = top.ray_cast(Vector((x,45,z)),Vector((0,-1,0)))[0]
+            if q is not None:
+                v.co.y = q.y+.26+.66*v.normal.y
+    def plate_color(p,n,ao):
+        x,y,z=p
+        middle = 95 if x>50 else 139 if x<-30 else 164 if 0<x<20 else 157
+        edge = min(1,max(0,(-z-middle-2.5)*.72))
+        base = mark(z+middle-4,1.32)
+        return tuple((1-.36*ao)*c for c in (242+12*edge,176+53*edge+29*base,175+36*edge+18*base))
+    baked(join(nails),'nails',plate_color,0.001,2)
 
 
 if __name__ == "__main__":

@@ -216,8 +216,8 @@ export class View {
             add(hand, `spray-${side}`, drops, spray(this.light, side)).renderOrder = 3
         }
         this.beads.renderOrder = 4
-        add(this.left, 'nails-left', nails, this.left.material).renderOrder = 2
-        add(this.right, 'nails-right', nails, this.right.material).renderOrder = 2
+        add(this.left, 'nails-left', nails, skin(this.light, -1, this.port, true)).renderOrder = 2
+        add(this.right, 'nails-right', nails, skin(this.light, 1, this.starboard, true)).renderOrder = 2
         add(this.left, 'band', band(), this.light.hands).renderOrder = 2
         this.tear.renderOrder = 2
         this.left.renderOrder = 2
