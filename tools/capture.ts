@@ -88,6 +88,21 @@ async function capture(page: Page, directory: string, moment: Moment) {
     assert.ok(counts.drawCalls > 0 && counts.triangles > 0 && counts.colors > 10, `Blank frame at ${path}`)
 }
 
+async function checkEnter(page: Page) {
+    await page.evaluate(() => sunloop.start(0, []))
+    await page.keyboard.press('e')
+    await page.waitForSelector('#chart[open]')
+    await page.keyboard.press('Enter')
+    assert.equal(await page.evaluate(() => sunloop.swim.trip), 'bell')
+
+    await page.evaluate((pose) => {
+        sunloop.start(35 / 60, [])
+        Object.assign(sunloop.swim, pose)
+    }, cove)
+    await page.keyboard.press('Enter')
+    assert.equal(await page.evaluate(() => sunloop.swim.hand.tries), 1)
+}
+
 async function series(browser: Browser, url: string, width: number, height: number) {
     const directory = `captures/${width}x${height}`
     await mkdir(directory, { recursive: true })
@@ -110,6 +125,7 @@ async function series(browser: Browser, url: string, width: number, height: numb
             await capture(page, directory, moment)
         }
     }
+    await checkEnter(page)
     await page.close()
     assert.deepEqual(errors, [])
 }

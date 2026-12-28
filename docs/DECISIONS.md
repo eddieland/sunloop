@@ -79,3 +79,8 @@ non-overlapping pairs of three-second passages, none exceeded 0.85 cosine simila
 243.9 seconds. Correlations at the old 7 and 15.4 second lags were 0.0063 and −0.0070. Across five bands the largest
 absolute envelope-change correlation at the old 2.74 Hz bubble period was 0.0136. These checks find copied passages and
 regular pulses. Only listening can tell whether a particular call or breath wears out its welcome.
+
+## Test Enter at the wheel too
+
+Explore uses the browser's focused button. At the wheel the swim reads a lower-case key. A check of the dialog alone
+missed the broken key comparison. Each capture now starts the bell trip and takes the wheel with Enter at both sizes.

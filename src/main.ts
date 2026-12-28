@@ -276,7 +276,8 @@ function input(view: View) {
             if (e.repeat) {
                 return
             }
-            if ((k === 'f' || k === 'e' || k === 'Enter') && s.hand.facing(s) && s.hand.take(s)) {
+            if ((k === 'f' || k === 'e' || k === 'enter') && s.hand.facing(s) && s.hand.take(s)) {
+                e.preventDefault()
                 return
             }
             if (k === 'e' && s.time < actions.lastCall) {
