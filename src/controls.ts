@@ -14,7 +14,7 @@ function textureMiB(view: View) {
     const film = view.film
     const mipmaps = 4 / 3
     const paintings = 1774 * 887 + 1254 * 1254
-    const generated = 2 * 256 ** 2 + 512 ** 2 + 512 * 1024
+    const generated = 2 * 256 ** 2 + 512 ** 2 + 512 * 1024 + 1024 * 256
     const maps = (paintings + generated) * 4 * mipmaps
     const shadows = (pixels(sunlight.close.target) + pixels(sunlight.far.target)) * 8
     const reflections =

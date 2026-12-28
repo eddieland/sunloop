@@ -48,6 +48,11 @@ returns from below. At the same camera bearing, different angles of bank could h
 two lips against both lenses on every route and inspect the pictures for things in front of them. A turn by hand still
 wins. Use tide seconds for these checks, since visits buy elapsed time.
 
+Check the ends of the fingers as well as the camera. In the closest sampled passes the camera came within a metre and
+the reaching fingers within roughly 20 cm. A blind read of the five paired strips put the head at several boat lengths
+and the eye at about one hull. Perspective and the crossing sail narrow the difference. Keep the sail in motion so the
+pupil can be seen on both sides of it.
+
 ## Let the hands set the pace
 
 At full effort a surface cycle lasts 84 ticks. The catch rolls the palms out before the elbows spread. The head lifts 38

@@ -16,8 +16,8 @@ export function crossCurrent(s: Swim) {
     const crest = pressure(t)
     // Even a swimmer still headed to a stop is carried on the cushion
     // in front of the rolling flank. Preserve steering along it.
-    const slope = clamp((s.y + 18.7) * 0.69, 0, 1.7)
-    s.z = Math.max(s.z, -151 + (39.8 - slope) * crest)
+    const slope = clamp((s.y + 18.7) * 0.81, 0, 2.5)
+    s.z = Math.max(s.z, -151 + (40.35 - slope) * crest)
     if (s.trip || s.attached) {
         return
     }
@@ -70,7 +70,7 @@ export class Passage {
             const shoulder = 1.72 * Math.tanh((t - 352.5) / 1.72)
             this.x = 84 + 12.1 * beat - 14 * Math.tanh(beat * 0.54) - 7.6 * shoulder * ease(t, 346, 351)
             this.y = -54 - beat * 0.091 - 32 * deep - 36 * leave
-            this.z = -186.5 + 2.6 * Math.sin((t - 340) * 0.25) - 35 * deep + bow * 7.6 - 60 * leave
+            this.z = -186.5 + 2.6 * Math.sin((t - 340) * 0.25) - 35 * deep + bow * 8.6 - 60 * leave
             this.roll = -0.105 - 0.12 * Math.sin(beat * 0.36)
             this.pitch = -0.019 + 0.018 * Math.sin(beat * 0.22)
             this.yaw = -0.135 + 0.33 * bow

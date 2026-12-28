@@ -46,7 +46,7 @@ catch blank canvases, missed ticks and browser warnings or errors. They also pre
 They cannot tell whether a hand touches a rail.
 
 These are full-detail WebGL 2 counts in headless Chromium. Draws, submitted triangles and renderer calls matched at 390
-× 844 and 1440 × 900. The opening uses an estimated 121.6 MiB and 177.2 MiB of textures respectively.
+× 844 and 1440 × 900. The opening uses an estimated 122.9 MiB and 178.6 MiB of textures respectively.
 
 | View                  |     Elapsed time | Draws | Triangles | Renderer calls |
 | --------------------- | ---------------: | ----: | --------: | -------------: |
@@ -59,14 +59,44 @@ These are full-detail WebGL 2 counts in headless Chromium. Draws, submitted tria
 | Deck · boat           |             40 s |   120 | 4,551,447 |             10 |
 | Cove                  |             35 s |    93 | 3,958,611 |              8 |
 | Wheel                 | 35 s + 136 ticks |    97 | 3,965,171 |              8 |
-| First drop · boat     |            351 s |    56 | 1,372,107 |              8 |
-| Under the mast · boat |            380 s |    62 | 1,373,643 |              8 |
-| Last light · float    |            394 s |    27 |   674,437 |              4 |
+| First drop · boat     |            351 s |    66 | 2,187,855 |              8 |
+| Under the mast · boat |            380 s |    59 |   994,767 |              8 |
+| Last light · float    |            394 s |    28 |   897,097 |              4 |
 
 A hull drawn in a shadow, a reflection and the main image counts three times. The texture estimate includes mipmaps,
 depth, reflection, refraction and full-detail multisampling after visiting the surface and deep water. Geometry,
 shaders, presentation and driver overhead are extra. Measure frame time on hardware. To check Lower detail, pass `true`
 as the third argument to `frame`, then pass `false` and compare the restored full view.
+
+## Five paired strips
+
+Use seed 1729, full detail and the default look. With no visits, elapsed time equals tide time. Draw both views before
+advancing the clock. The frames are in reading order, with eight per strip. The camera, boat and swimmer come from the
+simulation. These 40 pairs ranged from 28 to 78 draws, 897,097 to 2,188,995 submitted triangles and four to eight
+renderer calls. At 345 s both sizes used 72 draws, 2,188,767 triangles and eight renderer calls.
+
+```js
+const lab = window.sunloop
+const moments = [
+    [333, 334, 335, 336, 337, 338, 339, 340],
+    [340.5, 341.5, 342.5, 343.5, 344.5, 345, 346, 347.5],
+    [348, 349, 350, 351, 352.75, 353.5, 355, 356],
+    [369, 372, 373, 374, 375, 376, 377, 378],
+    [379, 380, 381, 382, 383.5, 385, 386.5, 388],
+]
+lab.start(0, [], 1729)
+const strips = moments.map((times) =>
+    times.map((t) => {
+        lab.until(t)
+        return [lab.frame(1440, 900, false), lab.frame(390, 844, false)]
+    }),
+)
+```
+
+To check the seven approaches, start a fresh swim for each stop with a visit at 30 s. Advance to the desired tide second
+plus that stop’s delay in [pace.ts](../src/pace.ts). Check the held gaze at 345, the last glance at 362 and the turn at
+377, 381.5 and 384. The boat and swimmer should separate before the flank reaches the swimmer. Check the light on the
+teeth as the kite, bell and dive lights drift out of the way.
 
 ## One stroke
 

@@ -183,6 +183,7 @@ export class View {
     readonly floor = add(this.scene, 'sand', shelf(), this.light.sand)
     readonly grass = add(this.scene, 'grass', kelp(), this.light.grass)
     readonly deep = add(this.scene, 'oars', this.animal.geometry, this.animal.material)
+    readonly eddy = add(this.scene, 'entrained-air', snow(19), this.lens.trail)
     readonly wash = add(this.scene, 'undertow', snow(76), this.lens.trail)
     readonly sinking = add(this.scene, 'escaped-air', snow(128), this.lens.trail)
     readonly bubbles = add(this.scene, 'bubbles', snow(144), this.lens.trail)
@@ -436,6 +437,15 @@ export class View {
             this.wash.renderOrder = 2
             this.wash.position.set(-53 + 7.6 * (t - 343), -24 + 1.5 * (t - 343), -144 + 32 * crest)
             this.wash.scale.set(1.49, 1.5, 0.87)
+        }
+        // A few smaller beads stay in the thin layer of water between
+        // the hand and the flank. Cross behind the first stream of air.
+        this.eddy.visible = t > 348 && t < 356 && s.depth > 0.42
+        if (this.eddy.visible) {
+            const lag = t - 352.5
+            this.eddy.renderOrder = 2
+            this.eddy.position.set(6.94 + 2.93 * lag, -16.1 + 0.84 * lag, -113.42 - 2.14 * lag * lag)
+            this.eddy.scale.set(0.24, 0.21, 0.09)
         }
         this.bubbles.visible = (t >= tide.backwash && t < tide.lull) || s.inPen
         this.bubbles.position.set(s.startX + Math.min(7, (t - tide.backwash) * 0.58), 0, s.startZ - 5)
