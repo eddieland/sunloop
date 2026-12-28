@@ -118,6 +118,7 @@ function input(view: View) {
     element('cancel').addEventListener('click', () => chart.close())
     chart.addEventListener('close', () => {
         then = 0
+        applySwim()
     })
     use.addEventListener('click', () => visit(s, s.trip || s.attached ? null : nearby(s)))
     const launch = () => {
@@ -139,10 +140,27 @@ function input(view: View) {
     element('resume').addEventListener('click', () => menu.close())
     menu.addEventListener('close', () => {
         then = 0
+        applySwim()
     })
     const swim = element('swim')
+    let padPointer = -1
     let padX = 0
     let padY = 0
+    let padForward = 0
+    let padTurn = 0
+    // A stationary finger sends no moves when focus changes. Reuse its last
+    // direction only while Swim still has that contact.
+    function applySwim() {
+        if (title || menu.open || chart.open || s.finished) {
+            return
+        }
+        const held = padPointer >= 0 && swim.hasPointerCapture(padPointer)
+        s.guide = held ? padForward === 0 : keys.has('f') || keys.has('enter')
+        if (!steering) {
+            s.forward = held ? padForward : Number(keys.has('w')) - Number(keys.has('s'))
+            s.turn = held ? padTurn : Number(keys.has('arrowright')) - Number(keys.has('arrowleft'))
+        }
+    }
     swim.addEventListener('pointerdown', (e) => {
         leaveStop()
         if (s.hand.facing(s) && s.hand.take(s)) {
@@ -151,27 +169,44 @@ function input(view: View) {
         s.glideUntil = s.clock.timeS + pace.assistS
         padX = e.clientX
         padY = e.clientY
+        padForward = 0
+        padTurn = 0
+        padPointer = e.pointerId
         swim.setPointerCapture(e.pointerId)
-        s.guide = true
+        applySwim()
     })
     swim.addEventListener('pointermove', (e) => {
-        if (!swim.hasPointerCapture(e.pointerId)) {
+        if (e.pointerId !== padPointer || !swim.hasPointerCapture(e.pointerId)) {
             return
         }
         const dx = e.clientX - padX
         const dy = e.clientY - padY
-        s.guide = Math.hypot(dx, dy) < 12
-        if (!s.guide) {
+        const guide = Math.hypot(dx, dy) < 12
+        if (!guide) {
             s.glideUntil = -10
         }
-        s.forward = s.guide ? 0 : dy > 30 ? -1 : 1
-        s.turn = s.guide ? 0 : Math.max(-1, Math.min(1, dx / 74))
+        padForward = guide ? 0 : dy > 30 ? -1 : 1
+        padTurn = guide ? 0 : Math.max(-1, Math.min(1, dx / 74))
+        applySwim()
     })
-    swim.addEventListener('lostpointercapture', () => {
-        s.forward = 0
-        s.turn = 0
-        s.guide = false
+    function releaseSwim(e: PointerEvent) {
+        if (e.pointerId === padPointer) {
+            padPointer = -1
+            if (e.type === 'pointercancel') {
+                s.glideUntil = -10
+            }
+            applySwim()
+        }
+    }
+    swim.addEventListener('pointercancel', releaseSwim)
+    swim.addEventListener('lostpointercapture', releaseSwim)
+    swim.addEventListener('click', (e) => {
+        if (e.detail === 0) {
+            leaveStop()
+            s.glideUntil = s.clock.timeS + pace.assistS
+        }
     })
+    let diveKeyAt = -1
     let pressedAt = -1
     let startX = 0
     let startY = 0
@@ -186,9 +221,8 @@ function input(view: View) {
         }
         pressedAt = -1
         if (steering) {
-            s.forward = 0
-            s.turn = 0
             steering = false
+            applySwim()
         }
     }
     dive.addEventListener('pointerdown', (e) => {
@@ -265,17 +299,38 @@ function input(view: View) {
         id = -1
     })
     function key(e: KeyboardEvent) {
-        // Holding Enter must not activate the next button when a dialog
-        // changes focus. Keep the browser's normal first press and Tab order.
+        // A held key must not act again when a dialog changes focus.
         const k = e.key.toLowerCase()
-        if (k === 'enter' && e.repeat) {
+        if ((k === 'enter' || k === 'escape') && e.repeat) {
             e.preventDefault()
             return
         }
-        if (title || menu.open || chart.open || s.finished) {
+        const inDialog = menu.open || chart.open
+        const playing = !title && !inDialog && !s.finished
+        if (k === ' ') {
+            // A dive owns Space through keyup, even if a dialog takes focus.
+            if (e.type === 'keydown' && !e.repeat) {
+                diveKeyAt = playing ? e.timeStamp : -1
+            }
+            if (diveKeyAt < 0) {
+                return
+            }
+            e.preventDefault()
+            if (e.type === 'keyup') {
+                // Opening a dialog clears keys and freezes the swim clock.
+                // Count real hold time across that gap, even after resume.
+                const heldAcrossPause = !keys.has(k) && e.timeStamp - diveKeyAt >= pace.holdS * 1000
+                diveKeyAt = -1
+                if (s.diving && (inDialog || heldAcrossPause)) {
+                    s.kickUp()
+                }
+                releaseDive()
+            }
+        }
+        if (!playing) {
             return
         }
-        if (k === ' ') {
+        if (k === 'escape') {
             e.preventDefault()
         }
         if (e.type === 'keydown') {
@@ -300,29 +355,26 @@ function input(view: View) {
             if (['w', 'a', 's', 'd', 'f'].includes(k)) {
                 leaveStop()
             }
-            keys.add(k)
-        } else {
-            if (k === ' ') {
-                releaseDive()
+            if (k !== 'enter' || e.target === swim) {
+                keys.add(k)
             }
+        } else {
             keys.delete(k)
         }
-        s.forward = Number(keys.has('w')) - Number(keys.has('s'))
+        applySwim()
         s.side = Number(keys.has('d')) - Number(keys.has('a'))
-        s.turn = Number(keys.has('arrowright')) - Number(keys.has('arrowleft'))
         s.tilt = Number(keys.has('arrowup')) - Number(keys.has('arrowdown'))
-        s.guide = keys.has('f')
     }
     globalThis.addEventListener('keydown', key)
     globalThis.addEventListener('keyup', key)
     document.addEventListener('visibilitychange', () => {
         then = 0
-        keys.clear()
-        s.release()
+        padPointer = -1
+        clearInput()
     })
     globalThis.addEventListener('blur', () => {
-        keys.clear()
-        s.release()
+        padPointer = -1
+        clearInput()
     })
 }
 function hud() {

@@ -7,6 +7,7 @@ import { preview } from 'vite'
 
 import type { Attempt } from '../src/attempts.ts'
 import type { Swim } from '../src/swim.ts'
+import { checkControls } from './check-controls.ts'
 
 interface Moment {
     name: string
@@ -160,6 +161,9 @@ async function series(browser: Browser, url: string, width: number, height: numb
         }
     }
     await checkEnter(page)
+    if (phone) {
+        await checkControls(page)
+    }
     await page.close()
     assert.deepEqual(errors, [])
 }
