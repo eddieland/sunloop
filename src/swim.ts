@@ -22,6 +22,7 @@ const lap = [
     [-6, 14],
 ]
 export class Swim {
+    seed = 1729
     readonly clock = new FixedClock(1 / pace.hz)
     readonly hand = new Grip()
     time = 0
@@ -393,7 +394,8 @@ export class Swim {
                       mix.restBpm + (mix.swimBpm - mix.restBpm) * this.effort,
                       mix.deepBpm * ease(t, tide.measure, tide.below),
                   )
-        this.bpm += (pulse - this.bpm) * dt * 0.6
+        const variation = 2.9 * Math.sin(this.breath + 0.4) + 1.4 * Math.sin(this.clock.timeS * 0.91 + this.seed)
+        this.bpm += (pulse + variation - this.bpm) * dt * 0.6
         if (this.clock.timeS - this.beatAt >= 60 / this.bpm) {
             this.beatAt = this.clock.timeS
         }

@@ -69,6 +69,9 @@ let then = 0
 function begin() {
     keys.clear()
     Object.assign(s, new Swim())
+    if (!query.has('lab')) {
+        s.seed = Math.floor(Math.random() * 4294967296)
+    }
     finish.hidden = true
     title = false
     element('welcome').hidden = true

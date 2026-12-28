@@ -64,3 +64,18 @@ heights. Depth takes the gloss away. The hair needs very low contrast, especiall
 The thumbnail used to be about 3 mm below the thumb. Fit each plate to the remeshed digit with rays in Blender. The back
 of the hand carries the vein colour, the raised tendons and the short folds. Keep the inside of the wrist paler. Compare
 ticks 138 and 152 at 1600 × 1000, and tick 99 with forward and dive held at 1120 × 700.
+
+## Listen across both clocks
+
+Each swim gets a seed. The lab defaults to 1729 and accepts another seed as the third argument to `start`. The
+instrument synthesises stereo samples continuously. Each layer has its own schedule. Beach voices, calls, halyards and
+small waves follow elapsed time. The ebb, the two bearings of the low voice and the last silence follow the tide.
+Pausing suspends the sample clock. Keep the harmonics of the low calls for speakers that cannot carry the fundamental.
+
+Run `node tools/listen.ts` and then `python tools/repeats.py` with NumPy installed. The pen and float add 18 seconds for
+a 420 s render at 48 kHz stereo. On seed 1729 the peak was −5.66 dBFS, RMS −28.75 dBFS and the last 7.066 s were silent.
+The test compares changes in log band power in 100 ms Hann frames, skipping the silent tail. Of 8,243,830
+non-overlapping pairs of three-second passages, none exceeded 0.85 cosine similarity. The highest was 0.603 at 0.1 and
+243.9 seconds. Correlations at the old 7 and 15.4 second lags were 0.0063 and −0.0070. Across five bands the largest
+absolute envelope-change correlation at the old 2.74 Hz bubble period was 0.0136. These checks find copied passages and
+regular pulses. Only listening can tell whether a particular call or breath wears out its welcome.

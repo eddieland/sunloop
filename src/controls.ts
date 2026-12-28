@@ -57,8 +57,9 @@ export function controls(view: View, swim: Swim, begin: () => void, draw: () => 
         swim.clock.paused = on
         audible()
     }
-    function start(minutes = 0, choices: Choice[] = []) {
+    function start(minutes = 0, choices: Choice[] = [], seed = 1729) {
         begin()
+        swim.seed = seed
         pause()
         script = choices.toSorted((a, b) => a.at - b.at)
         index = 0

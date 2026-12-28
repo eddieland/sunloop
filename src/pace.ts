@@ -76,7 +76,7 @@ export const actions = {
 }
 
 export const mix = {
-    master: 0.62,
+    master: 1.23,
     sea: 0.33,
     breeze: 0.11,
     breath: 0.26,
