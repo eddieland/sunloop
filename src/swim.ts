@@ -7,6 +7,7 @@ import { Cycle } from './cycle.ts'
 import { carryAlong, glance } from './descent.ts'
 import { Grip } from './grip.ts'
 import { actions, strain, course, finalRun, mix, pace, reprieve, tide } from './pace.ts'
+import { crossCurrent, pressure } from './passage.ts'
 import { relay, collect } from './relay.ts'
 
 const lap = [
@@ -410,21 +411,20 @@ export class Swim {
         const down = this.diving && !this.catching
         const shelf = this.probing ? 9 : 18
         const arrest = this.following && this.targetY < -1 && this.y < this.targetY + 0.08
-        const pass = t - tide.measure
-        const heave = ease(pass, 0, finalRun.diveInS) * (1 - ease(pass, finalRun.releaseS, finalRun.breatheS))
-        const dip = heave * (3.6 + Math.sin(((t - tide.measure) * tau) / course.foldS) * 2.3)
-        const taken =
-            dip +
-            finalRun.sinkM * this.sink ** 1.62 +
-            (this.isLast('dive') ? finalRun.depthM * (heave + this.sink * (1 - this.sink)) : 0)
+        // Suction on the way in, then the water displaced by the
+        // shoulder lifts us clear for one last breath.
+        const fall = ease(t, tide.measure + 1, 338) * (1 - ease(t, 352, 356.8))
+        const rise = ease(t, 352, 353.5) * (1 - ease(t, 355.5, 357.5))
+        const dip = fall * (13.1 + 0.16 * (t - 340) + 2.1 * pressure(t))
+        const taken = dip + finalRun.sinkM * this.sink ** 1.62 * (1 - this.respite)
         const lift = clamp(
             (this.surface +
                 (this.aboard && t < finalRun.release ? 1.84 - 1.51 * this.boarding : 0.33) -
                 this.y -
-                taken * (1 - this.respite)) *
+                taken) *
                 5,
             -3.5,
-            2.3,
+            2.3 + 3.1 * rise,
         )
         const kick = pace.kickMps * (1 - ease(this.clock.timeS - this.kick, 0, pace.kickS)) * ease(this.depth, 0, 1)
         this.vy +=
@@ -441,7 +441,8 @@ export class Swim {
         watch(this)
         this.hand.update(this, flowX, flowZ)
         const draw = dt * ease(t, tide.measure + 6, tide.below) * (1.18 + 4 * ease(t, tide.below - 3, tide.below + 5))
-        const gather = this.trip || (this.attached && t < tide.gather) ? 0 : draw
+        crossCurrent(this)
+        const gather = this.trip || (this.attached && t < tide.gather) ? 0 : draw * ease(t, 356, 363)
         if (t < finalRun.release) {
             this.finalYaw = this.yaw
         }
@@ -455,7 +456,7 @@ export class Swim {
             this.clock.timeS - this.looked > actions.graceS &&
             (!this.attached || t >= finalRun.release) &&
             !this.trip &&
-            (this.idle > pace.idleS || this.following || t >= finalRun.release) &&
+            (this.idle > pace.idleS || this.following || t >= tide.measure) &&
             t >= finalRun.pull &&
             this.turn === 0 &&
             this.tilt === 0

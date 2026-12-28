@@ -6,13 +6,14 @@ import {
     cameraPosition,
     cos,
     dot,
-    float,
+    exp,
     Fn,
     Discard,
     length,
     mix,
     normalize,
     normalWorld,
+    normalGeometry,
     positionGeometry,
     positionWorld,
     pow,
@@ -26,151 +27,153 @@ import {
 } from 'three/tsl'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
-import { ease } from './bay.ts'
 import type { Light } from './light.tsl.ts'
 import { model } from './model.ts'
-import { tide } from './pace.ts'
+import { Passage } from './passage.ts'
 import type { Swim } from './swim.ts'
-import { tissue } from './tissue.ts'
+import { scars, tissue } from './tissue.ts'
 
-const bankByStop = { boat: -0.21, pier: 0.18, pen: -0.09, bell: 0.12, kite: -0.25, dive: 0.23, float: 0 }
 const body = await model(new URL('./art/oar.bin', import.meta.url), true)
 
-// The old cloud shadow crosses at 226. Only the dorsal scutes breach on
-// the first pass. Keep the other two passes well outside the shelf.
 export class Oarback {
     readonly geometry = body
     readonly material = new MeshBasicNodeMaterial({ side: DoubleSide })
+    readonly pose = new Passage()
+    readonly clarity = uniform(0)
+    readonly time = uniform(0)
     readonly jaw = uniform(0)
     readonly gaze = uniform(new Vector3())
-    readonly clarity = uniform(0)
-    readonly turn = uniform(0)
     constructor(light: Light) {
-        const sheet = tissue()
         const g = positionGeometry
         const tag = attribute('joint', 'float')
-        const orbit = smoothstep(204, 216, tag)
-        const weight = tag.min(198).sub(100).mul(orbit.oneMinus()).add(orbit.mul(25))
-        const eye = smoothstep(241, 250, tag)
-        const d = g.z.negate()
-        const flex = smoothstep(19, 133, d)
-        const oar = smoothstep(16, 45, g.x.abs()).mul(smoothstep(76, 99, d).oneMinus())
-        const phase = light.time.mul(0.55).sub(d.mul(0.035))
-        const sweep = sin(phase).mul(13).add(this.turn.mul(28)).mul(flex)
-        const rise = cos(phase.mul(0.81))
-            .mul(flex)
-            .mul(8)
-            .add(sin(phase.add(0.56)).mul(oar).mul(7))
-        const breath = sin(phase.mul(0.84))
-            .mul(smoothstep(10, 22, d))
-            .mul(flex.oneMinus())
-        const y = g.y.mul(breath.mul(0.034).add(1)).add(rise).add(weight.mul(0.113).mul(this.jaw))
+        const eye = smoothstep(218, 225, tag)
+        const d = g.x.negate()
+        const muscle = smoothstep(37, 390, d)
+        const span = smoothstep(22, 94, g.z.abs())
+        const wave = this.time.mul(0.49).sub(d.mul(0.047))
+        const tail = sin(wave).mul(muscle)
+        const beat = cos(wave.sub(g.z.abs().mul(0.021))).mul(span)
+        const keel = cos(wave).mul(muscle).mul(g.z).mul(0.3)
+        const away = smoothstep(154, 391, d).mul(78)
+        const hinge = tag.sub(100).mul(eye.oneMinus()).mul(this.jaw).mul(0.5)
+        const ribs = smoothstep(78, 104, d).mul(smoothstep(129, 149, d).oneMinus())
+        const breath = sin(this.time.mul(0.75).sub(d.mul(0.062)))
+            .mul(ribs)
+            .mul(0.024)
         this.material.positionNode = vec3(
-            g.x.add(sweep),
-            y,
-            g.z.add(flex.mul(this.turn).mul(5)).add(g.x.mul(flex).mul(cos(phase)).mul(0.31)),
+            g.x.add(keel),
+            g.y.add(hinge).add(tail.mul(3.8)).add(beat.mul(2.7)).sub(away.mul(0.37)),
+            g.z.mul(breath.add(1)).add(tail.mul(13)).sub(away),
         )
 
         const p = positionWorld
-        const look = normalize(cameraPosition.sub(p))
-        const range = length(cameraPosition.sub(p))
-        const skin = attribute('pigment', 'vec3')
-        const patch = vec2(g.x.add(g.y.mul(0.43)), g.z.add(g.y.mul(0.86)))
-        const hide = texture(sheet, patch.mul(0.047))
-        const pores = texture(sheet, patch.mul(0.42).add(hide.gb.mul(0.076)))
-        const ridges = sin(g.z.mul(3).add(hide.b.mul(8)).add(g.y.mul(2))).mul(0.035)
-        const bubbles = smoothstep(0.66, 0.78, hide.b.add(pores.r.mul(0.17)))
-        const speckle = pores.a.mul(0.47).add(hide.a.mul(0.69)).mul(bubbles)
-        const wet = normalize(normalWorld.add(pores.rgb.sub(0.5).mul(0.27)).add(hide.rgb.sub(0.5).mul(0.17)))
-        const sky = normalize(vec3(-0.56, 0.9, 0.27))
-        const lightSide = dot(wet, sky).mul(0.56).add(0.52).clamp()
-        const grazing = dot(wet, look).abs().oneMinus().clamp()
-        const high = pow(dot(wet, normalize(look.add(sky))).max(0), 32)
-        const pearl = vec3(0.33, 0.74, 0.82).mul(pow(grazing, 3).mul(0.37).add(high.mul(0.43)).add(speckle))
-        const pigment = skin.mul(hide.r.mul(0.77).add(pores.b.mul(0.27)).add(ridges).add(0.45))
-        const throat = smoothstep(0.002, 0.053, skin.r.sub(skin.g))
-        const surface = pigment
-            .add(pearl.mul(throat.oneMinus()))
-            .mul(lightSide.mul(0.87).add(0.26))
-            .mul(mix(1, smoothstep(-22, -1, g.z), throat))
-        // A transparent dark limbus around a streaked amber iris. Track the
-        // swimmer in skull space, never the camera of a reflection pass.
-        const side = g.x.sign()
-        const center = vec3(side.mul(13.2), 7.12, -7.8)
-        const radial = normalize(g.sub(center))
-        const axis = normalize(vec3(side.mul(0.39), 0.19, 0.85))
-        const aim = normalize(mix(axis, normalize(this.gaze.sub(center)), 0.32))
+        const dist = length(cameraPosition.sub(p))
+        const view = normalize(cameraPosition.sub(p))
+        const sheet = tissue()
+        // Triplanar colour and relief in the unflexed skin. The same marks
+        // travel through the light even as the shoulder rolls past.
+        const l = normalGeometry.mul(normalGeometry)
+        const w = l.div(l.x.add(l.y).add(l.z).max(0.001))
+        const sample = (f: number) =>
+            texture(sheet, g.zy.mul(f))
+                .mul(w.x)
+                .add(texture(sheet, g.xz.mul(f)).mul(w.y))
+                .add(texture(sheet, g.xy.mul(f)).mul(w.z))
+        const derm = sample(0.019)
+        const grain = sample(0.21)
+        const abrasion = sample(0.062)
+        const n = normalize(normalWorld.add(derm.rgb.sub(0.5).mul(0.21)).add(grain.rgb.sub(0.5).mul(0.14)))
+        const key = normalize(vec3(-0.54, 1, 0.16))
+        const sun = dot(n, key).mul(0.5).add(0.5).clamp()
+        const rim = pow(dot(n, view).abs().oneMinus().clamp(), 3.2)
+        const pigment = attribute('pigment', 'vec3')
+        const marks = smoothstep(0.51, 0.68, derm.r.mul(0.7).add(abrasion.r.mul(0.3)))
+        const salt = marks.mul(grain.b.mul(0.13).add(abrasion.a.mul(0.18)))
+        const detail = grain.r.mul(0.45).add(abrasion.r.mul(0.44)).add(derm.r.mul(0.67)).add(0.08)
+        const accent = derm.g.mul(0.026).add(salt)
+        const worn = texture(scars(), vec2(d, g.y.add(10).add(grain.r.sub(0.5).mul(0.56))).div(vec2(256, 64)))
+        const seam = worn.r.mul(0.69).oneMinus()
+        const pale = worn.g.mul(grain.r.add(0.22)).mul(0.34)
+        const fine = sample(1.14)
+        const pores = fine.r.mul(0.78).add(0.6).sub(fine.g.mul(0.29))
+        // The close shoulder has fine longitudinal striae in between
+        // the much larger creases. Break them up with the skin grain.
+        const striae = g.y.add(g.z.mul(0.37)).mul(12).add(grain.r.mul(6)).add(derm.r.mul(15))
+        const lines = smoothstep(0.63, 0.98, sin(striae)).mul(smoothstep(0.36, 0.67, grain.b))
+        const wear = lines
+            .mul(0.23)
+            .mul(smoothstep(5, 38, dist).oneMinus())
+            .oneMinus()
+            .add(grain.a.mul(0.6))
+        const mottled = pigment.mul(detail).add(accent).mul(seam).add(pale).mul(pores).mul(wear)
+        const pool = exp(p.y.min(0).mul(0.018))
+        const illumination = sun.mul(1.6).add(0.56).mul(pool.mul(0.74).add(0.48))
+        const sheen = pow(dot(n, normalize(view.add(key))).clamp(), 31)
+        const skin = mottled
+            .mul(illumination)
+            .mul(vec3(0.49, 0.92, 1.13))
+            .add(
+                vec3(0.17, 0.46, 0.61)
+                    .mul(rim.mul(0.27).add(sheen.mul(0.23)))
+                    .mul(pool),
+            )
+        const falloff = smoothstep(-76, -3, p.y).mul(0.72).add(0.46)
+        const throat = smoothstep(0.009, 0.04, pigment.r.sub(pigment.g))
+        const inside = pigment
+            .mul(detail)
+            .mul(vec3(0.89, 0.74, 0.73))
+            .mul(exp(d.mul(-0.023)))
+        const coat = mix(skin.mul(falloff), inside, throat)
+
+        // The eye turns in its socket once. Keep the reflection of the
+        // surface on the cornea independent of the fibres below it.
+        const radial = normalize(pigment.mul(2).sub(1))
+        const aim = normalize(mix(vec3(0.95, 0.02, 0.65), vec3(this.gaze.xy, 1), this.gaze.z))
         const polar = radial.sub(aim)
-        const dist = length(polar)
+        const radius = length(polar.mul(vec3(1.43, 0.92, 1)))
         const angle = atan(polar.y, polar.x)
-        const fibres = sin(angle.mul(67).add(hide.r.mul(6)))
-            .mul(0.13)
-            .add(sin(angle.mul(129)).mul(0.083))
-        const iris = smoothstep(0.376, 0.43, dist).mul(smoothstep(0.59, 0.708, dist).oneMinus())
-        const gold = vec3(1.08, 0.52, 0.155)
-            .mul(iris)
-            .mul(fibres.add(pores.b.mul(0.28)).add(0.84))
-        const glint = pow(dot(radial, normalize(aim.add(vec3(-0.19, 0.27, 0.04)))).max(0), 188)
-        const globe = vec3(0.012, 0.027, 0.044)
-            .add(gold)
-            .add(vec3(0.77, 1, 1.12).mul(glint))
-            .add(high.mul(0.35))
-        const color = mix(surface, globe, eye)
-        const clear = smoothstep(0, 2, p.y.add(1))
-        const density = mix(this.clarity, float(1), clear).mul(smoothstep(142, 226, range).oneMinus())
-        const wetColor = color.mul(mix(vec3(0.64, 0.9, 1), vec3(1), clear))
+        const fibres = sin(angle.mul(81).add(derm.r.mul(7)))
+            .mul(0.16)
+            .add(sin(angle.mul(155).add(radius.mul(4))).mul(0.12))
+        const disc = smoothstep(0.31, 0.34, radius).mul(smoothstep(0.51, 0.64, radius).oneMinus())
+        const iris = mix(vec3(0.39, 0.29, 0.15), vec3(0.08, 0.23, 0.24), smoothstep(0.34, 0.52, radius))
+            .mul(disc)
+            .mul(fibres.add(grain.r.mul(0.24)).add(0.81))
+        const glass = pow(dot(normalWorld, normalize(view.add(vec3(-0.2, 0.47, 0.38)))).clamp(), 65)
+        const glint = vec3(0.009, 0.023, 0.036)
+            .add(vec3(0.63, 0.83, 0.92).mul(glass))
+            .add(vec3(0.05, 0.22, 0.27).mul(rim))
+            .add(iris.mul(smoothstep(363, 373, this.time).mul(-0.76).add(1)))
+        const base = mix(coat, glint, eye)
         const sea = light.background()
-        const rgb = mix(sea, wetColor.add(light.shafts().mul(0.61)), density).mul(light.close.oneMinus())
+        const fog = exp(
+            dist
+                .sub(6)
+                .max(0)
+                .mul(-0.011)
+                .sub(smoothstep(62, 148, dist).mul(3.2)),
+        ).mul(this.clarity)
+        const rgb = mix(sea, base.add(light.shafts().mul(0.12)), fog).mul(light.close.oneMinus())
         this.material.fragmentNode = Fn(() => {
             Discard(light.mirroring.greaterThan(0.5).and(p.y.lessThan(0)))
             return vec4(rgb.mul(rgb), mix(1, p.y.negate().div(16).clamp(), light.mapping))
         })()
     }
+
     update(s: Swim, mesh: Mesh) {
-        const t = s.time
-        mesh.visible = false
-        if (t < tide.stern || (t >= tide.undertow && t < 300)) {
+        const pose = this.pose
+        pose.at(s)
+        mesh.visible = pose.clarity > 0
+        if (!mesh.visible) {
             return
         }
-        mesh.visible = true
-        this.turn.value = 0
-        this.jaw.value = 0.06 + 0.035 * Math.sin(t * 0.72)
-        if (t < tide.undertow) {
-            const crest = ease(t, 246, 253) * (1 - ease(t, 257, 264))
-            mesh.position.set(21 + (t - 246) * 2, -36 + 21.9 * crest, -50)
-            mesh.rotation.set(0, Math.PI / 2, 0)
-            this.clarity.value = 0.44 * crest
-        } else if (t < 328) {
-            const cross = ease(t, 300, 305) * (1 - ease(t, 321, 328))
-            mesh.position.set((t - 301) * 6.5, -Math.max(25, s.depth + 21) - 32 * (1 - cross), -35 - s.offset)
-            mesh.rotation.set(0, Math.PI / 2, -0.18)
-            this.clarity.value = 0.76 * cross
-        } else if (t < 355) {
-            const bank = ease(t, 335, 352)
-            mesh.position.set(26 + 39 * ease(t, 328, 340) - 53 * bank, -114 + 28 * bank, -99 - 52 * bank)
-            mesh.rotation.set(-0.18 * bank, 1.48 + 2.16 * bank, 0.24 * Math.sin(t * 0.41), 'YXZ')
-            this.clarity.value = 0.35 * ease(t, 328, 334) * (1 - ease(t, 346, 354))
-            this.turn.value = bank
-        } else {
-            const close = ease(t, 360, 396)
-            const face = ease(t, 367, 385)
-            const swallow = ease(t, 385, 398)
-            const approach = 1 - close
-            const bank = bankByStop[s.choice] * face * (1 - swallow)
-            const angle = bank + 1.47 * (1 - face) - 0.065 * Math.sin(t * 0.54) * (1 - swallow)
-            const pitch = 0.28 + 0.33 * face
-            const distance = 98 * approach + 22 - 41 * swallow
-            const across = 34 * (1 - face) + 6 * Math.sin(t * 0.32) * (1 - ease(t, 378, 390))
-            mesh.position.set(
-                s.x + across,
-                s.y - distance * Math.sin(pitch) - 37 * approach,
-                s.z - distance * Math.cos(pitch),
-            )
-            mesh.rotation.set(-pitch, angle, bank * 0.62 + 0.16 * Math.sin(t * 0.43) * (1 - swallow), 'YXZ')
-            this.turn.value = -Math.sin(Math.PI * face)
-            this.jaw.value += 0.94 * ease(t, 377, 391) * (1 - ease(t, 394, 400))
-            this.clarity.value = ease(t, 362, 374) * (0.48 + 0.42 * face)
-        }
-        mesh.worldToLocal(this.gaze.value.set(s.x, s.y, s.z))
+        mesh.position.set(pose.x, pose.y, pose.z)
+        mesh.rotation.set(pose.roll, pose.yaw, pose.pitch, 'YZX')
+        this.clarity.value = pose.clarity
+        this.time.value = s.time
+        this.jaw.value = pose.jaw
+        const pupil = mesh.worldToLocal(this.gaze.value.set(s.x, s.y, s.z))
+        pupil.set(pupil.x + 67.56, pupil.y - 26.07, pupil.z - 40.15).normalize()
+        pupil.set((pupil.x - 0.17 * pupil.z) * 1.14, (pupil.y - 0.36 * pupil.z) * 0.98, pose.gaze)
     }
 }

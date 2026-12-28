@@ -4,6 +4,7 @@ import type { BufferGeometry } from 'three'
 import { ease, wave, tau } from './bay.ts'
 import { buoy, coast, kelp, shelf } from './coast.ts'
 import { cap, lights } from './deep.ts'
+import { castAway } from './descent.ts'
 import { Film } from './film.tsl.ts'
 import { posts, pier, pen, kite, reel } from './floats.ts'
 import { face } from './grip.ts'
@@ -16,6 +17,7 @@ import { model } from './model.ts'
 import { Oarback } from './oar.tsl.ts'
 import { actions, strain, course, tide, reprieve, finalRun } from './pace.ts'
 import { add, cream, gold, hash, ink, Paint, red } from './paint.ts'
+import { pressure } from './passage.ts'
 import type { Gfx } from './renderer.ts'
 import { boat, launch, sails } from './rig.ts'
 import { school } from './shoal.ts'
@@ -181,6 +183,7 @@ export class View {
     readonly floor = add(this.scene, 'sand', shelf(), this.light.sand)
     readonly grass = add(this.scene, 'grass', kelp(), this.light.grass)
     readonly deep = add(this.scene, 'oars', this.animal.geometry, this.animal.material)
+    readonly wash = add(this.scene, 'undertow', snow(76), this.lens.trail)
     readonly sinking = add(this.scene, 'escaped-air', snow(128), this.lens.trail)
     readonly bubbles = add(this.scene, 'bubbles', snow(144), this.lens.trail)
     readonly spill = add(this.scene, 'spill', snow(1560), this.lens.sand)
@@ -327,7 +330,7 @@ export class View {
         this.light.below.value = ease(s.surface - cam.position.y, -0.065, 0.065)
         this.dust.visible = this.light.below.value > 0.01
         this.dust.geometry.setDrawRange(0, this.low ? 3000 : 9600)
-        this.lens.drift.value = -clock * 0.087 - s.offset - 1.3 * Math.sin(t * 0.16)
+        this.lens.drift.value = -clock * 0.087 - s.offset - 1.3 * Math.sin(t * 0.16) + 13.6 * pressure(t - 0.7)
         this.lens.beads.value = clock >= s.gasp ? 1 - ease(clock - s.gasp, 0.4, 4.4) : 0
         this.lens.crossing.value = ease(cam.position.y - s.surface, -0.25, 0.23)
         this.drops.visible = !this.reduced && (this.lens.beads.value > 0 || Math.abs(cam.position.y - s.surface) < 0.25)
@@ -350,7 +353,7 @@ export class View {
         this.light.close.value = ease(t, tide.dark - finalRun.dimS, tide.dark)
         this.light.boat.value.set(s.shipX, s.shipY, s.shipZ)
         this.ship.position.set(s.shipX, s.shipY + s.swell * wave(s.shipX, s.shipZ, clock), s.shipZ)
-        const heel = s.choice === 'boat' ? ease(t, finalRun.release, tide.below) : 0
+        const heel = (s.choice === 'boat' ? ease(t, finalRun.release, tide.below) : 0) + 0.27 * pressure(t + 2.5)
         this.ship.rotation.set(0.03 * Math.sin(clock) + heel * 1.3, -0.16, 0.04 * Math.cos(clock) - heel * 0.82)
         if (climbing) {
             // Follow the rail itself in the swell, including the heel of the hull.
@@ -380,7 +383,8 @@ export class View {
         if (s.isLast('kite')) {
             const pull = ease(t, finalRun.release, finalRun.framing)
             // The reel falls to port. Keep the paper and its tail clear of the sail behind them.
-            this.kite.position.x += (s.x - 1.08 + 0.68 * Math.sin(t * 0.33) - this.kite.position.x) * pull
+            this.kite.position.x +=
+                (s.x - 1.08 - 16 * castAway(t) + 0.68 * Math.sin(t * 0.33) - this.kite.position.x) * pull
             this.kite.position.z += (s.z - 5.8 - this.kite.position.z) * pull
             this.kite.position.y += (s.y + 6.8 - 10 * s.sink - this.kite.position.y) * pull
         }
@@ -392,7 +396,7 @@ export class View {
         this.line.rotateX(-Math.PI / 2)
         this.spots.visible = s.probing
         const sweep = ease(clock - s.arrived, reprieve.dive - 3, reprieve.dive + 5)
-        this.spots.position.set(s.x - 10 + 10 * sweep, s.y - 3 + 4 * sweep, s.z + (clock % 1.08))
+        this.spots.position.set(s.x - 10 + 10 * sweep, s.y - 3 + 4 * sweep + 28 * castAway(t), s.z + (clock % 1.08))
         this.spots.rotation.z = sweep * 0.48 + 1.9 * s.sink
         this.pier.position.set(s.pierX, s.pierY, s.pierZ)
         const turn = s.isLast('pier') ? ease(t, finalRun.release, tide.below) : 0
@@ -423,7 +427,16 @@ export class View {
         this.grass.visible = s.offset < 48
         this.grass.geometry.setDrawRange(0, this.low ? 59328 : Infinity)
         this.animal.update(s, this.deep)
-        this.deep.layers.mask = t >= 300 && t < 328 ? 3 : 1
+        this.deep.layers.mask = t >= tide.stern && t < tide.undertow ? 3 : 1
+        // Loose air slips out of the gill covers before the pressure
+        // crest and overtakes us, still rising as the shoulder rolls away.
+        this.wash.visible = t > 343 && t < 356 && s.depth > 0.42
+        if (this.wash.visible) {
+            const crest = pressure(t)
+            this.wash.renderOrder = 2
+            this.wash.position.set(-53 + 7.6 * (t - 343), -24 + 1.5 * (t - 343), -144 + 32 * crest)
+            this.wash.scale.set(1.49, 1.5, 0.87)
+        }
         this.bubbles.visible = (t >= tide.backwash && t < tide.lull) || s.inPen
         this.bubbles.position.set(s.startX + Math.min(7, (t - tide.backwash) * 0.58), 0, s.startZ - 5)
         if (s.inPen) {
@@ -431,7 +444,7 @@ export class View {
         }
         this.bubbles.renderOrder = 2
         this.sinking.renderOrder = 2
-        this.sinking.visible = t > finalRun.release && s.shipY < -0.52 && s.depth > 0.42 && s.depth < 21
+        this.sinking.visible = t > tide.measure && s.shipY < -0.52 && s.depth > 0.42 && t < 387
         this.sinking.position.set(s.shipX - 1.11, s.shipY + 5.49, s.shipZ)
         this.sinking.scale.set(0.74, 0.93, 0.84)
         this.bracelet.visible = s.holding && !s.trip && !s.attached
@@ -492,6 +505,25 @@ export class View {
         this.school.visible = t < tide.offWatch || s.attached === 'pen'
         if (s.attached === 'pen') {
             this.school.position.set(s.penX + 4, -0.8 + Math.cos(clock) * 0.4, s.penZ)
+        }
+        this.school.scale.setScalar(1)
+        if (t > 333 && t < 354) {
+            const away = pressure(t)
+            this.school.visible = true
+            this.school.scale.setScalar(0.72)
+            this.school.rotation.y = 1.37 + 1.73 * away
+            this.school.position.set(
+                27 - 2.29 * (t - 333) - 14 * away,
+                -23.8 + 0.31 * (t - 333) + 5 * away,
+                -134 + 21 * away,
+            )
+        }
+        if (t > 370 && t < 389) {
+            const away = ease(t, 377, 388)
+            this.school.visible = true
+            this.school.scale.setScalar(0.76)
+            this.school.rotation.y = 1.8 + 1.04 * away
+            this.school.position.set(23 - 2.45 * (t - 370) - 10 * away, -31 + 4 * away, -156 + 14 * away)
         }
         for (let i = 0; i < this.gulls.length; i++) {
             const pair = this.gulls[i]

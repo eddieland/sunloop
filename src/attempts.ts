@@ -157,17 +157,17 @@ export function underway(s: Swim) {
             s.y += (1.79 - s.y) * strength
         }
     }
-    if (s.time >= finalRun.release) {
+    // The cross-current lifts everyone off their hold. Keep their choice
+    // for the last glance, even on a late arrival.
+    if (s.time >= tide.measure) {
         s.attached = null
         return
     }
-    if (s.attached === 'pier' || s.isLast('pier')) {
-        const strength = s.clock.stepS * (s.attached ? 4 : 0.67)
+    if (s.attached === 'pier') {
+        const strength = s.clock.stepS * 4
         s.x += (s.pierX - s.x) * strength
         s.z += (s.pierZ - 1.4 - s.z) * strength
-        if (s.time < tide.below) {
-            s.y += (s.pierY + 1.57 - s.y) * strength
-        }
+        s.y += (s.pierY + 1.57 - s.y) * strength
     }
     if (s.inPen) {
         const hold = s.clock.stepS * Math.min(5, age * 1.6 + 0.6)
@@ -175,57 +175,50 @@ export function underway(s: Swim) {
         s.z += (s.penZ - s.z) * hold
         if (age < reprieve.pen) {
             s.air = Math.min(1, s.air + s.clock.stepS * 0.7)
-        } else if (s.time < tide.below) {
-            s.y += (s.penY - 1.18 + 2 * s.respite - s.y) * hold
+        } else {
+            s.y += (s.penY - 1.18 - s.y) * hold
         }
     }
-    if (s.attached === 'bell' || s.isLast('bell')) {
+    if (s.attached === 'bell') {
         const hold = s.clock.stepS * 2.8
         s.x += (s.bellX - 1.1 - s.x) * hold
         s.z += (s.bellZ + 2.76 - s.z) * hold
-        if (s.time < tide.below) {
-            s.y += (s.bellY * (1 - s.respite) + 0.49 - s.y) * hold
-        }
+        s.y += (s.bellY + 0.49 - s.y) * hold
     }
     if (s.flying) {
         const hold = s.clock.stepS * 1.9
         s.x += (s.kiteX - s.x) * hold
         s.z += (s.kiteZ - 1.6 - s.z) * hold
-        if (s.time < tide.below) {
-            s.y += (s.kiteY + 0.27 - s.y) * hold
-        }
+        s.y += (s.kiteY + 0.27 - s.y) * hold
     }
     if (s.probing) {
         s.z += (diveZ(s) - 2 - s.z) * s.clock.stepS * 0.57
-        if (age > reprieve.dive && s.time >= tide.lip && s.time < tide.measure) {
+        if (age > reprieve.dive && s.time >= tide.lip) {
             s.z -= s.clock.stepS * 1.73
         }
     }
-    if (s.attached === 'float' && s.time < tide.measure) {
+    if (s.attached === 'float') {
         const sweep = Math.max(0, Math.min(1, (age - reprieve.float) / 3))
         s.z -= s.clock.stepS * sweep * 1.5
         s.air = Math.min(1, s.air + 0.36 * s.clock.stepS)
     }
-    const last = s.isLast('boat')
-    if (s.attached === 'boat' || last) {
+    if (s.attached === 'boat') {
         const rail = s.boarding
-        const strength = s.clock.stepS * (last && !s.attached ? 0.25 : 2.6 + 5 * rail)
+        const strength = s.clock.stepS * (2.6 + 5 * rail)
         s.x += (s.shipX + 1.57 - rail * 0.608 - s.x) * strength
         s.z += (s.shipZ + 0.86 + rail * 1.32 - s.z) * strength
-        const height = s.time >= finalRun.release ? s.shipY + 1.84 : s.shipY + 1.84 * Math.min(1, age)
-        if (s.aboard && s.time < finalRun.release + 8) {
-            s.y += (height * (1 - rail) + rail * 0.39 - s.y) * strength * 2
-        }
+        const height = s.shipY + 1.84 * Math.min(1, age)
+        s.y += (height * (1 - rail) + rail * 0.39 - s.y) * strength * 2
     }
 }
 export function feedback(s: Swim) {
     if (s.trip) {
         return stops[s.trip]
     }
-    if (s.time >= finalRun.release) {
+    if (s.time >= tide.measure) {
         return ''
     }
-    if (s.attached === 'pier' || s.isLast('pier')) {
+    if (s.attached === 'pier') {
         return s.clock.timeS - s.began.pier < reprieve.pier
             ? 'Feet on the rung · Take a rest'
             : 'The posts are still on shore'
@@ -233,7 +226,7 @@ export function feedback(s: Swim) {
     if (s.inPen) {
         return s.clock.timeS - s.arrived < reprieve.pen ? 'Rest inside the float' : 'Look between your feet'
     }
-    if (s.attached === 'bell' || s.isLast('bell')) {
+    if (s.attached === 'bell') {
         return s.clock.timeS - s.arrived < actions.replyS ? 'One clear note' : 'An answer up the line'
     }
     if (s.flying) {
@@ -245,7 +238,7 @@ export function feedback(s: Swim) {
     if (s.attached === 'float') {
         return 'Rest your arms · Watch the sky'
     }
-    if (s.attached === 'boat' || (s.choice === 'boat' && s.time >= tide.measure)) {
+    if (s.attached === 'boat') {
         return s.clock.timeS - s.arrived > reprieve.boat ? 'Full sail · Watch the wake' : 'A fine view from the deck!'
     }
     return ''

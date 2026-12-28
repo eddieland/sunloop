@@ -97,19 +97,12 @@ export const finalRun = {
     release: 353,
     framing: 361,
     sailBelow: 379,
-    diveInS: 6,
-    releaseS: 14,
     reachAir: 350,
-    lastBreath: 355,
-    breatheS: 19,
+    lastBreath: 357,
     sinkM: 42,
-    closeInS: 18,
-    closedS: 35,
-
     letGoS: 29,
     lookUpS: 12,
     dimS: 11,
-    depthM: 5.4,
 }
 
 // Elapsed swimmer seconds. The wheel never buys time on the tide.

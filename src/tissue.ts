@@ -57,3 +57,49 @@ export function tissue() {
     map.needsUpdate = true
     return map
 }
+
+// An unfolded strip along the cheek and shoulder. One channel for the
+// trough of a healed cut and one for the pale, puckered edge. Both stay
+// flush with the skin even where a mark runs across a moving gill cover.
+export function scars() {
+    const width = 1024
+    const height = 256
+    const data = new Uint8Array(width * height * 4)
+    const cut = (from: number, start: number, run: number, rise: number, weight: number) => {
+        const steps = Math.ceil(4 * run)
+        for (let i = 0; i <= steps; i++) {
+            const f = i / steps
+            const ragged =
+                Math.sin(f * 7 + from) * 1.63 +
+                Math.sin(f * 23 + from) * 0.46 +
+                Math.sin(f * 71) * 0.21 +
+                Math.sin(f * 132) * 0.06
+            const y = 4 * (start + 10 + rise * f + ragged * weight * 0.62)
+            const spread = weight * (0.63 + 2.5 * Math.sin(f * Math.PI) ** 0.62) * (1 + 0.37 * hash(from + i))
+            for (let j = Math.max(0, Math.floor(y - 11)); j < Math.min(height, y + 11); j++) {
+                const k = (j * width + Math.round(4 * from) + i) * 4
+                const v = (j - y) / spread
+                const stain = 192 + hash(k) * 62
+                data[k] = Math.max(data[k] ?? 0, stain * Math.exp(-v * v * 0.64))
+                data[k + 1] = Math.max(data[k + 1] ?? 0, stain * Math.exp(-((v - 0.94) ** 2) * 4))
+            }
+        }
+    }
+    cut(15, 12, 26, 25, 0.62)
+    cut(32, 25, 15, 13, 0.23)
+    cut(43, 26, 17, 9, 0.37)
+    cut(51, 6, 24, -6, 0.68)
+    cut(119, 13, 38, 21, 0.5)
+    cut(133, 18, 20, 8, 0.23)
+    cut(147, 43, 38, -27, 0.49)
+    cut(158, 39, 18, -14, 0.28)
+    cut(174, 14, 21, 7, 0.19)
+    cut(165, 26, 14, -3, 0.22)
+    const map = new DataTexture(data, width, height)
+    map.name = 'sunloop-welts'
+    map.magFilter = LinearFilter
+    map.minFilter = LinearMipmapLinearFilter
+    map.generateMipmaps = true
+    map.needsUpdate = true
+    return map
+}

@@ -1,174 +1,257 @@
-"""Oarback. Run blender -b -t 4 --python oar.py. Metres, Y up, nose at Z=0. CC0 1.0."""
+"""Alongside. Blender 4.3, metres, Y up, prow at +X. CC0 1.0."""
+from math import sin, cos, pi, exp
+from pathlib import Path
+from random import Random
 import struct
 import sys
-from pathlib import Path
-from math import sin, cos, pi, exp, sqrt
+
+from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).parent))
-from sculpt import object_from, modifier, root, Vector
+from sculpt import object_from, root
 
 parts = []
+rng = Random(219)
 tau = 2*pi
+# Longitudinal stations of the scale study. Map into metres before
+# calculating the normals, including the low crown of the back.
+stations = [(0, 0, 0, 0), (1, 6, 6.6, -6), (5, 13, 13.4, -13),
+            (11, 19, 21, -20), (21, 25, 27, -25), (34, 31.5, 32, -29),
+            (51, 34, 34, -31), (71, 35, 33, -31), (93, 31, 30, -29),
+            (124, 23, 23, -22), (157, 13, 14, -15), (187, 7, 9, -9),
+            (210, 3, 4, -4), (220, .01, .01, -.01)]
 
 
-def shell(name, rows, sides, point, paint, refine=0):
-    vertices, faces = [], []
-    for i in range(rows):
-        for j in range(sides):
-            v = len(vertices)
-            w = v+1 if j+1 < sides else v+1-sides
-            vertices.append(point(i, tau*j/sides))
-            if i:
-                faces.append((v-sides,w-sides,w,v))
-    faces += [tuple(reversed(range(sides))), tuple(range(v+1-sides, v+1))]
-    shape = object_from(name, vertices, faces)
-    if refine:
-        modifier(shape, 'SUBSURF', levels=refine)
-    parts.append((shape.data, paint))
+def smooth(lo, hi, x):
+    a = min(1, max(0, (x-lo)/(hi-lo)))
+    return a*a*(3-2*a)
 
 
-def spot(d, w):
-    return exp(-(d/w)**2)
+def bell(x, width):
+    return exp(-(x/width)**2)
 
 
-def hide(p):
-    x,y,z = p
-    # Broken ivory lanes continue round the brows onto the rostrum.
-    lane = abs(x) - 5.4 - 2.2*sin(z*.061) + .37*cos(.62*z+x*.4)
-    scales = .54 + .24*sin(x*3.1+z*1.83) + .22*sin(.64*x-1.27*z)
-    line = (spot(lane,1.28)+.37*spot(lane-2, .6))*scales if y>0 else 0
-    belly = min(1, max(0, (-y-3.4)*.18))
-    return (35+108*line+45*belly, 71+106*line+57*belly, 89+88*line+46*belly, 100)
+def tint(c, k):
+    return tuple(x*k for x in c)
 
 
-# Long axial sections meet on the inside of the mouth. Last channel is signed
-# jaw travel about 100. Lids travel with the skull. 255 marks the corneas.
-sections = [
-    # z, half width, upper & lower radius, height, lip sweep, hinge, ribbing
-    (-121,.22,.18,.18,.4,0,0,0),(-115,3.2,2,2,0,0,0,0),
-    (-106,3.4,3,3,-.2,0,0,0),(-96,4,3.3,3.7,-.3,0,0,0),
-    (-84,6,4.7,4.2,0,0,0,0),(-74,8.6,6.6,5.9,.1,0,0,0),
-    (-61,11.6,8.8,8.2,.4,0,0,0),(-51,14,10.4,9.5,.4,0,0,0),
-    (-40,16.5,12.3,11.2,.2,0,0,0),(-29,18.3,13.6,11.9,0,0,0,0),
-    (-20,19,14,11.8,-.1,0,0,0),(-13,18.6,13.7,10.8,0,1,.04,0),
-    (-8,18.2,12.2,9.4,0,3,.32,0),(-4,17.4,10.3,8.1,0,5,.63,0),
-    (-1.4,16.6,7.6,6.6,0,6,.86,0),(-.5,16,5.1,4.6,0,6,.94,0),
-    (.15,16.1,4.7,4.2,0,6,1,0),(.77,15.8,3.8,3.4,0,6,1,0),
-    (.82,15.2,2.85,2.67,0,6,1,0),(.34,14.9,2.5,2.42,0,6,1,0),
-    (-.4,14.8,2.27,2.22,0,6,1,.08),(-2,14,2.82,2.91,0,6,.93,.21),
-    (-5,13.4,4.1,4,0,5,.77,.46),(-10,11.9,5.3,5.1,0,4,.54,.76),
-    (-16,9.1,5.56,5.3,0,2,.34,.86),(-24,7.3,4.9,4.41,0,0,.16,.72),
-    (-30,5.8,3.5,3.2,0,0,0,.6),(-36,4.2,2.2,2.1,0,0,0,.44),
-    (-40,1.9,1.1,1,0,0,0,.29),(-41,.1,.1,.1,0,0,0,0)
-]
+def power(x, n):
+    return (1 if x >= 0 else -1)*abs(x)**n
 
 
-def body(i,a):
-    z,w,h,b,y,sweep,jaw,pleat = sections[i]
-    r = 1-pleat*.105*(1+sin(18*a+.15*z+.8*cos(3*a)))
-    u,v = cos(a),sin(a)
-    furrow = .24*(.5+.5*cos(a*32+z*.063))*spot(z+30,23)
-    arch = sweep*(.26-.63*u*u)
-    return (w*r*u, y+(r*(h if v>0 else b)-furrow)*v+arch, z-sweep*u*u)
+def section(d):
+    for i in range(1, len(stations)):
+        if d <= stations[i][0]:
+            break
+    a, b = stations[max(0, i-2)], stations[i-1]
+    c, e = stations[i], stations[min(i+1, len(stations)-1)]
+    t = (d-b[0])/(c[0]-b[0])
+
+    def cubic(k):
+        ab = (c[k]-a[k])/(c[0]-a[0])*(c[0]-b[0])
+        bc = (e[k]-b[k])/(e[0]-b[0])*(c[0]-b[0])
+        return b[k]+(c[k]-b[k])*t*t*(3-2*t)+t*(1-t)*(ab*(1-t)-bc*t)
+    return tuple(cubic(k) for k in range(1, 4))
 
 
-def trunk(p,i):
-    k,a = divmod(i, 144)
-    v = sin(tau*a/144)
-    jaw = int(100+sections[k][6]*v*(50 if v>0 else 98))
-    if k>=20:
-        dim = max(.03,1-(k-20)*.126)
-        rib = .67+.34*cos(a*pi/4+.15*p.z)
-        return (93*dim*rib,54*dim*rib,78*dim*rib,jaw)
-    rgb = hide(p)
-    ridge = .63+.37*cos((k-17.5)*1.93) if 15<=k<=19 else 1
-    return (*(c*ridge+(28 if k in (17,18) else 0) for c in rgb[:3]),jaw)
+def metres(d, y, z):
+    y = 1.69*y-8*(1-smooth(54, 149, d))
+    return Vector((-d*1.83, y-.67*max(y-42, 0), 1.37*z))
 
 
-shell('Mantle, lips and gullet',len(sections),144,body,trunk)
-# Subdivide the axial surface with its hinge and pigments attached.
-mesh, paint = parts.pop()
-data = mesh.attributes.new('dye','FLOAT_COLOR','POINT')
-for v in mesh.vertices:
-    data.data[v.index].color = [c/255 for c in paint(v.co,v.index)]
-import bpy
-modifier(bpy.context.view_layer.objects.active,'SUBSURF',levels=1)
-parts.append((mesh,lambda p,i:[c*255 for c in mesh.attributes['dye'].data[i].color]))
+# Open patches have a known outward normal at their centre. Closed forms
+# use the same normal recalculation as the boat.
+def surface(name, n, m, sample, outside=None):
+    xyz, colors, faces = [], [], []
+    w = m if outside is None else m+1
+    for i in range(n+1):
+        for j in range(w):
+            pos, col, tag = sample(i/n, j/m)
+            xyz.append(pos)
+            colors.append((*col, tag))
+    for i in range(n):
+        for j in range(m):
+            k = i*w+j
+            l = i*w+(j+1) % w
+            faces.append((k, k+w, l+w, l))
+    if outside is None:
+        faces.extend([tuple(reversed(range(w))), tuple(range(n*w, (n+1)*w))])
+    mesh = object_from(name, xyz, faces).data
+    if outside is not None and mesh.polygons[(n//2)*m+m//2].normal.y*outside < 0:
+        mesh.flip_normals()
+    mesh.update()
+    mesh.calc_loop_triangles()
+    parts.append((mesh, colors))
 
 
-for side in [-1,1]:
-    eye = Vector((side*13.2,7.12,-7.8))
-    out = Vector((side*.46,.27,.85)).normalized()
-    right = Vector((out.z,0,-out.x)).normalized()
-    up = out.cross(right)
-    # Heavy brow, two raised eyelid margins and a recessed globe.
-    socket = [(-4.1,5.2),(-2.1,6.5),(-1,6.33),(.8,5.97),(1.1,5.73),
-              (1.04,5.21),(1.67,4.86),(2.57,4.13),(2.96,3.34),(2.85,2.95),(1.71,2.93)]
+def tube(name, points, width, color, sides=8):
+    def point(u, v):
+        i = round(u*(len(points)-1))
+        p, tag = points[i]
+        along = (points[min(i+1, len(points)-1)][0]-points[max(0, i-1)][0]).normalized()
+        right = along.cross(Vector((0, 1, 0))).normalized()
+        up = right.cross(along)
+        a = v*tau
+        size = width*(.02+sin(pi*u)**.54)
+        return p+(right*cos(a)+up*sin(a))*size, color, tag
+    surface(name, len(points)-1, sides, point)
 
-    def brow(i,a):
-        z,r = socket[i]
-        return eye+out*(z+max(0,sin(a))*1.67)+right*r*cos(a)+up*r*sin(a)*.756
 
-    shell('Orbital ridges',len(socket),56,brow,lambda p,i:(*hide(p)[:3],221),1)
+def hide(d, a, half=1):
+    beam, top, bottom = section(d)
+    c, s = cos(a), sin(a)
+    side = 1 if c > 0 else -1
+    z = beam*power(c, .91)
+    y = (top if s > 0 else -bottom)*power(s, .92)
+    # The sensory line runs through the four branchial covers.
+    arch = y+3+.0026*(d-50)**2
+    lateral = bell(arch, 1.35)*smooth(2, 14, d)*(1-smooth(135, 178, d))
+    fold = (.5+.5*sin(.25*d+1.32*y+.017*y*y+.81*sin(.10*d)))**8
+    fold *= smooth(.2, .8, abs(c))*(1-smooth(80, 156, d))*smooth(0, 3, d)
+    z += side*(lateral*.82+fold*.21)
+    muscle = 0
+    for i in range(4):
+        slit = d-54-i*6.6+.021*(y-5.4)**2+.137*y
+        cover = bell(y-11, 24)*smooth(.42, .9, abs(c))
+        muscle += cover*bell(slit, 1.37)
+        z += side*cover*(2.27*bell(slit-2.18, 2.12)-2.19*bell(slit, 1.24))
+    y += 1.7*sin(d*.055)-smooth(95, 220, d)*17
+    y += 4*smooth(.17, .54, s)*smooth(22, 52, d)*(1-smooth(89, 145, d))
+    # A line of worn, low dorsal bosses breaks through briefly offshore.
+    ridge = smooth(36, 58, d)*(1-smooth(96, 124, d))*smooth(.7, .99, s)
+    scute = (.5+.5*sin(.71*d+.03*z*z))**3*bell(z, 4.1)*ridge
+    p = metres(d, y, z)
+    p.y += scute*2.7
+    pale = 1-smooth(-.67, .24, s+.062*sin(d*.11))
+    col = tuple(x+(b-x)*pale for x, b in zip((42, 59, 66), (122, 132, 124)))
+    col = tint(col, (1-.88*muscle)*(1-.32*fold+.24*lateral+.36*scute))
+    # Weight is in half metres. The joint dies out just ahead of the gills.
+    weight = (22 if half > 0 else -72)*(1-smooth(0, 43, d))
+    return p, col, 100+weight
 
-    def globe(i,a):
-        k = -.66+2.22*i/24
-        return eye+3.95*(out*sin(k)+(right*cos(a)+up*sin(a))*cos(k))
 
-    shell('Eye',25,64,globe,lambda p,i:(0,0,0,255))
-    for z,reach,width,bend in [(-21,33,6.2,28),(-48,24,4.2,21),(-109,28,6.1,26)]:
-        def foil(i,a):
-            u = i/24
-            tail = z < -90
-            root_x = 0 if tail else (11 if z<-40 else 13)
-            x = side*(root_x+reach*(1-(1-u)**1.7))
-            camber = (2*sin(5*u) if tail else 4.2*sin(5.9*u)-2.7)
-            span = width*(.01+sqrt(1-u)*(.87+.54*sin(u*pi)))
-            return x,camber+span*.31*sin(a)+.66*cos(a),z+span*cos(a)-bend*u**1.46
+def jaw(half):
+    # Reuse exactly the same stations along the upper and lower edges.
+    lip = 86
+    aft = 176
 
-        shell('Fluke' if z<-90 else 'Oar',25,22,foil,lambda p,i:hide(p),1)
-    for k in range(4):
-        def gill(i,a):
-            u = i/20
-            r = .12+.92*sin(u*pi)
-            return side*(14.2+4*sin(pi*u)+r*cos(a)-.33*k), -7+16*u, -17.7-2.85*k-4*u+r*sin(a)
-        shell('Gill cover',21,12,gill,lambda p,i:hide(p),1)
+    def shell(u, v):
+        i = u*(lip+aft)
+        d = 43*(i/lip)**2 if i <= lip else 43+177*((i-lip)/aft)**1.32
+        return hide(d, half*pi*v, half)
+    surface('Forehead' if half > 0 else 'Mandible', lip+aft, 96, shell, half)
 
-for k in range(7):
-    z = -24-9*k
-    base = 13.96-.069*k*k-.88*k
-    def sail(i,a):
-        u = i/13
-        r = (1-u**2)**.82
-        return 2.7*r*sin(a), base-2.1+u*(6.6-.32*k),z+5.9*r*cos(a)-2.7*u*u
-    shell('Scute',14,24,sail,lambda p,i:hide(p),1)
+    def rim(u):
+        return hide(43*u*u, 0 if u >= 0 else pi, half)
 
-# Each pale comb blade grows into the lip. Uneven lengths and alternating
-# rake break up the silhouette. Roots move with the lip on each side.
-for sign in [1,-1]:
-    for k in range(-26,27):
-        x = .534*k
-        v = sqrt(1-(x/14.92)**2)
-        length = (4.05 if sign>0 else 2.54)*v*(.88+.09*cos(k*1.98)+.13*sin(k*.58))
-        weight = 100+(50 if sign>0 else -98)*v
-        def blade(i,a):
-            u = i/8
-            r = .34*(1-u**3)**.41
-            return (x*(1-.057*u*u)+r*cos(a),
-                    1.55-3.78*(x/15)**2+sign*(2.75*v-length*u),
-                    -1.42-6*(x/15)**2+.69*r*sin(a)-.94*u*u-(-.4 if sign<0 else 0))
-        shell('Comb',9,9,blade,lambda p,i,w=weight:(156,161,143,w))
+    def lining(u, v):
+        h = 2*u-1
+        p, _, tag = rim(h)
+        arch = (1-h*h)*sin(pi*v)
+        # Offset, longitudinal folds and transverse ridges behind the comb.
+        lane = h*52+1.4*sin(8*v+3*h)
+        rib = (.5+.5*cos(lane))**4
+        corrugation = (.5+.5*sin(75*v+3*h*h))**6
+        p.x += (-151-p.x)*v
+        p.z *= 1-.94*v**1.72
+        p.y += -12*v+half*arch*(4.5-2.5*rib-1.4*corrugation)
+        coat = (.28+.72*exp(-3.7*v))*(1-.44*rib-.23*corrugation)
+        return p, tint((114, 74, 76), coat), 100+(tag-100)*(1-v)
+    surface('Palate' if half > 0 else 'Throat', 2*lip, 51, lining, -half)
 
-count = sum(len(m.vertices) for m,_ in parts)
+    for line in range(2):
+        path = []
+        for i in range(2*lip+1):
+            u = i/lip-1
+            p, _, tag = rim(u)
+            p.y += half*(.45+line*1.53)*(1-u**4)
+            p.x -= .64*line
+            p.z *= 1+.003*line
+            path.append((p, tag))
+        tube('Lip', path, 1.34-.2*line, (72, 83, 79) if not line else (44, 62, 68), 9)
+
+    # Combs stow together between the lips. Their tips travel less than
+    # their roots as the lower jaw falls. Each has a different broken edge.
+    for side in (-1, 1):
+        for i in range(41):
+            h = side*((i+.48)/41)**.73*.90
+            root, _, weight = rim(h)
+            root.x -= 2.4+rng.random()*1.6
+            root.z *= .965
+            root.y += .31*half
+            reach = (1-h*h)*rng.uniform(3, 10.4)*(1 if half > 0 else .62)
+            bend = rng.uniform(.7, 2.7)
+            radius = rng.uniform(.24, .62)
+            tooth = tint((153, 166, 148), rng.uniform(.67, 1.1))
+
+            def plate(u, v):
+                a = v*tau
+                w = (.013+(1-u)**.57)*radius
+                p = root+Vector((-bend*u*u+w*cos(a), -.58*half*u, -side*u*u+1.22*w*sin(a)))
+                return p, tint(tooth, .51+.49*u), weight-half*reach*2*u
+            surface('Filter', 6, 6, plate)
+
+
+def eye(side):
+    p, _, _ = hide(37, .5)
+    along = Vector((1.83, 0, -.225*1.37)).normalized()
+    up = Vector((0, 1.69, -.458*1.37)).normalized()
+    axis = along.cross(up).normalized()
+
+    def mirror(q):
+        return (q.x, q.y, q.z*side)
+
+    def globe(u, v):
+        k, a = (u-.5)*(pi-.001), tau*v
+        x, y, z = cos(k)*cos(a), cos(k)*sin(a), sin(k)
+        point = p+along*(x*9.06)+up*(y*4.27)+axis*(z*2.41+.96)
+        # Store the local corneal normal for tracking independently of the bank.
+        return mirror(point), tuple(127.5*(1+t) for t in (x, y, z)), 230
+    surface('Cornea', 34, 68, globe)
+    for k in range(3):
+        for sign in (1, -1):
+            path = []
+            for i in range(75):
+                t = i/74
+                v = 2*t-1
+                point = p+axis*(1.9-.72*k-2.55*v*v)+along*(v*(10.1+3.2*k))
+                point += up*(sign*(3.63+1.28*k)*sin(pi*t)**.77+.35*v+.22*k)
+                path.append((Vector(mirror(point)), 100))
+            tube('Orbit', path, 1.1-.26*k, (47, 67, 74) if sign > 0 else (70, 85, 87), 9)
+
+
+def fins(side):
+    def paddle(u, v):
+        a = v*tau
+        w = (1-u)**.64*(13+6*sin(pi*u))
+        d = 68+58*u+w*cos(a)
+        y = -16-u*32-6*sin(4.2*u)+3.6*sin(a)*(1-u)**.81
+        z = side*(23+23*u-6*u*u)
+        return metres(d, y, z), tint((58, 82, 89), .85+.13*sin(a)+.12*cos(1.2*d)), 100
+    surface('Pectoral', 68, 36, paddle)
+
+    def fluke(u, v):
+        a = tau*v
+        return metres(211-12*(1-u)**.7*cos(a)+23*u, -16+u*side*37, -1+3*(1-u)*sin(a)), (46, 65, 73), 100
+    surface('Caudal keel', 48, 30, fluke)
+
+
+for half in (-1, 1):
+    jaw(half)
+    eye(half)
+    fins(half)
+
+count = sum(len(m.vertices) for m, _ in parts)
+total = sum(len(m.loop_triangles) for m, _ in parts)
+print('Vertices, triangles:', count, total)
 with (root/'oar.bin').open('wb') as f:
-    f.write(struct.pack('<II',count,sum(len(m.loop_triangles) for m,_ in parts)))
-    for m,color in parts:
-        for v in m.vertices:
+    f.write(struct.pack('<II', count, total))
+    for mesh, colors in parts:
+        for v in mesh.vertices:
             f.write(struct.pack('<3f3h4B', *v.co, *(round(x*32767) for x in v.normal),
-                                *(max(0,min(255,round(c))) for c in color(v.co,v.index))))
+                                *(min(255, max(0, round(x))) for x in colors[v.index])))
     offset = 0
-    for m,_ in parts:
-        for face in m.loop_triangles:
-            f.write(struct.pack('<3I',*(i+offset for i in face.vertices)))
-        offset += len(m.vertices)
-print('Oarback',count)
+    for mesh, _ in parts:
+        for face in mesh.loop_triangles:
+            f.write(struct.pack('<3I', *(idx+offset for idx in face.vertices)))
+        offset += len(mesh.vertices)

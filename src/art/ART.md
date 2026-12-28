@@ -15,6 +15,7 @@ the binary layout. The same left hand is mirrored and posed separately for the r
 beside `sculpt.py`. Each strake and each panel of cloth has thickness and a beveled edge. The rigging and deck fittings
 are built by `../rig.ts`. All are CC0 1.0.
 
-The 135 m Oarback is an original Blender 4.3.2 model. Rebuild `oar.bin` here with `blender -b -t 4 --python oar.py`. The
-last byte of each vertex carries the jaw weight about 100 or identifies a socket (221) or eye (255). The dorsal scutes,
-gills, paired oars, flukes and combs share a draw with the body.
+The roughly 430 m Oarback is an original Blender 4.3.2 model. Rebuild `oar.bin` here with
+`blender -b -t 4 --python oar.py`. The last byte of each vertex gives the jaw excursion in half metres about 100, or
+marks a cornea (230). On the two corneas the colour bytes store the local radial direction. The skin, lids, combs and
+folded lining share one draw. The mottling and the scar strip in `../tissue.ts` follow the unflexed surface.
