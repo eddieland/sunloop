@@ -23,16 +23,16 @@ export const tide = {
 }
 export const pace = {
     hz: 60,
-    strokeS: 1.28,
+    strokeS: 1.4,
     speedMps: 2.35,
     diveMps: 1.55,
     lungsS: 28,
     holdS: 0.38,
     kickS: 1.05,
     kickMps: 3.8,
-    assistS: 0.45,
+    assistS: 0.14,
     refillS: 5,
-    glideS: 0.72,
+    glideS: 0.206,
     idleS: 7,
     ringRadiusM: 1.65,
 }

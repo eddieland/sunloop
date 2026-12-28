@@ -21,7 +21,7 @@ import { school } from './shoal.ts'
 import { skin } from './skin.tsl.ts'
 import { lace, droplets, sheet, spray } from './spray.tsl.ts'
 import { strand, washing } from './strand.ts'
-import { arm, nails, band, nick, reach } from './stroke.ts'
+import { arm, nails, band, nick, reach, Elbow } from './stroke.ts'
 import type { Swim } from './swim.ts'
 
 function birds(group: number) {
@@ -128,8 +128,10 @@ export class View {
     readonly film = new Film()
     readonly light = new Light()
     readonly cove = hatch(this.scene, this.light.paint, this.light.patina, this.light.glimmer)
-    readonly left = add(this.camera, 'port', arm, skin(this.light, -1))
-    readonly right = add(this.camera, 'starboard', arm, skin(this.light, 1))
+    readonly port = new Elbow()
+    readonly starboard = new Elbow()
+    readonly left = add(this.camera, 'port', arm, skin(this.light, -1, this.port))
+    readonly right = add(this.camera, 'starboard', arm, skin(this.light, 1, this.starboard))
     readonly tear = add(this.right, 'crease', nick(), this.light.hands)
     readonly lens = new Lens(this.light)
     readonly dust = add(this.scene, 'plankton', snow(1600), this.lens.dust)
@@ -279,8 +281,7 @@ export class View {
                   (1 - ease(t, tide.gather + finalRun.lookUpS, tide.below + 2))
                 : 0
         this.cove.update(s)
-        const bob =
-            amplitude * (1 - s.hand.grip) * (0.026 * Math.cos(2 * clock) + 0.047 * Math.sin(s.stroke * 2) * s.effort)
+        const bob = amplitude * (1 - s.hand.grip) * s.cycle.lift
         const rung =
             s.attached === 'pier' ? ease(clock - s.arrived, 0.66, 2.3) * (1 - ease(t, tide.gather, tide.below)) : 0
         // Keep the eye over the coaming as the deck rolls under the swimmer.
@@ -295,7 +296,7 @@ export class View {
                     : 0.064
                 : s.pitch + amplitude * 0.046 * s.hand.recoil + 0.146 * wreck * ease(cam.aspect, 0.78, 1.32),
             -s.yaw,
-            amplitude * (0.033 * s.hand.recoil + 0.019 * Math.cos(s.stroke) * s.effort),
+            amplitude * 0.033 * s.hand.recoil,
             'YXZ',
         )
         const climbing = s.aboard && s.hand.hurt && clock - s.arrived < strain.boardS
@@ -306,7 +307,7 @@ export class View {
         const age = clock - s.arrived
         this.light.brace.value = climbing ? ease(age, 0.58, 1.35) * (1 - ease(age, strain.printS, 2.44)) : 0
         this.light.cycle.value = s.stroke
-        this.light.swimming.value = s.effort * (1 - s.hand.grip) * (1 - ease(Math.abs(s.pitch), 0.32, 0.92))
+        this.light.swimming.value = s.cycle.splash * (1 - s.hand.grip) * (1 - ease(Math.abs(s.pitch), 0.32, 0.92))
         this.right.visible = this.left.visible
 
         this.sky.position.copy(cam.position)
@@ -349,11 +350,11 @@ export class View {
         if (climbingPier) {
             cam.worldToLocal(this.palm.set(s.pierX + 0.337, s.pierY + 0.91, s.pierZ - 0.75))
         }
-        reach(this.left, cam, s, -1, amplitude, this.palm, climbingPier)
+        reach(this.left, this.port, cam, s, -1, amplitude, this.palm, climbingPier)
         if (climbingPier) {
             cam.worldToLocal(this.palm.set(s.pierX - 0.337, s.pierY + 0.91, s.pierZ - 0.75))
         }
-        reach(this.right, cam, s, 1, amplitude, this.palm, climbingPier)
+        reach(this.right, this.starboard, cam, s, 1, amplitude, this.palm, climbingPier)
         this.wake.visible = (t >= tide.stern && t < tide.undertow) || s.aboard
         this.wake.position.set(s.shipX + (clock % 1), s.shipY + 0.052, s.shipZ)
         const clear = s.choice === 'pen' ? 0 : ease(t, tide.gather + 8, tide.below)

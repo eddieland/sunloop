@@ -3,6 +3,7 @@ import { berth, underway, watch } from './attempts.ts'
 import { bar, clamp, delta, ease, sand, tau, wave } from './bay.ts'
 import { clearWater } from './clearance.ts'
 import { FixedClock } from './clock.ts'
+import { Cycle } from './cycle.ts'
 import { carryAlong, glance } from './descent.ts'
 import { Grip } from './grip.ts'
 import { actions, strain, course, finalRun, mix, pace, reprieve, tide } from './pace.ts'
@@ -106,7 +107,10 @@ export class Swim {
     glideUntil = -10
     gasp = -10
     chime = -10
-    stroke = 0
+    readonly cycle = new Cycle()
+    get stroke() {
+        return this.cycle.angle
+    }
     effort = 0
     air = 1
     idle = 0
@@ -355,15 +359,13 @@ export class Swim {
         const brake = this.leg >= 3 && this.leg < 15 ? clamp((this.range - 0.7) * 1.1) : 1
         const push = this.attached ? 0 : this.riding ? (tug ? 1 : clamp(1.3 - Math.abs(aim)) * brake) : this.forward
         const effort = Math.min(1, Math.hypot(push, this.side))
-        this.effort += (effort - this.effort) * dt * 5
+        this.effort += (effort - this.effort) * dt * 10
         this.idle = effort > 0.05 ? 0 : this.idle + dt
-        this.stroke += (dt * this.effort * tau) / pace.strokeS
+        this.cycle.advance(dt, this.effort, this.depth, push, this.side)
         const force = tug ? clamp((this.range - 1.5) * 0.8) : 1
         const weak = this.hand.hurt ? strain.weaker * clamp(-Math.sin(this.stroke * 0.5)) : 0
-        const power =
-            ((1 - weak) * force * pace.speedMps * (1 + 0.44 * Math.cos(this.stroke))) /
-            Math.max(1, Math.hypot(push, this.side))
-        const drag = dt / (effort > 0 ? 0.27 : pace.glideS)
+        const power = ((1 - weak) * force * pace.speedMps * this.cycle.drive) / Math.max(1, Math.hypot(push, this.side))
+        const drag = dt / (effort > 0 ? 0.096 : pace.glideS - 0.158 * ease(this.idle, 0.36, 0.6))
         this.vx += ((Math.sin(this.yaw) * push + Math.cos(this.yaw) * this.side) * power - this.vx) * drag
         this.vz += ((-Math.cos(this.yaw) * push + Math.sin(this.yaw) * this.side) * power - this.vz) * drag
         const pull = ease(t, tide.slack, tide.slack + 6) * (1 - ease(t, tide.offWatch, tide.offWatch + 5))

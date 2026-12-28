@@ -301,3 +301,43 @@ test('every last view finds the same bearing even while swimming, and yields to 
         assert.ok(s.pitch > 0.49 && s.yaw > 2.1, stop)
     }
 })
+
+test('pull and kick accelerate separately, the glide decays and release checks the stroke', () => {
+    const s = new Swim()
+    s.forward = 1
+    function speed(tick: number) {
+        until(s, tick / pace.hz)
+        return -s.vz
+    }
+    const catchSpeed = speed(96)
+    const pull = speed(117)
+    const gather = speed(138)
+    const kick = speed(152)
+    const glide = speed(173)
+    assert.ok(pull > catchSpeed + 1 && pull > gather + 1)
+    assert.ok(kick > gather + 1 && kick > glide + 1)
+    s.side = 1
+    s.forward = 0
+    s.tick()
+    assert.ok(s.vx > 0 && -s.vz < glide)
+    until(s, 3.2)
+    assert.ok(s.vx > 1 && Math.abs(s.vz) < 0.1)
+    s.release()
+    const x = s.x
+    until(s, 3.82)
+    assert.ok(s.x - x < 0.45 && s.vx < 0.02)
+})
+test('a submerged pull extends past the surface catch and takes longer to recover', () => {
+    const s = new Swim()
+    s.forward = 1
+    s.diving = true
+    until(s, 2.2)
+    const first = s.cycle.turns
+    let reach = 1
+    while (s.cycle.turns < first + 1) {
+        reach = Math.min(reach, s.cycle.reach)
+        s.tick()
+    }
+    assert.ok(s.clock.timeS - 2.2 > pace.strokeS + 0.5)
+    assert.ok(reach < 0.05)
+})

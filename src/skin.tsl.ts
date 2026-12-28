@@ -14,6 +14,8 @@ import {
     sin,
     smoothstep,
     texture,
+    uniform,
+    cross,
     vec2,
     vec3,
     vec4,
@@ -21,13 +23,14 @@ import {
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 
 import type { Light } from './light.tsl.ts'
+import type { Elbow } from './stroke.ts'
 
-export function skin(light: Light, side: number) {
+export function skin(light: Light, side: number, arm: Elbow) {
     const m = new MeshBasicNodeMaterial({ transparent: true })
     const g = positionGeometry
     const reach = g.z.negate()
     const digit = g.x.mul(94)
-    const kick = light.cycle.mul(0.5).add(digit.mul(0.37)).mul(side)
+    const kick = light.cycle.add(digit.mul(0.23)).add(side * 0.084)
     const free = light.squeeze.oneMinus()
     const flex = smoothstep(0.088, 0.19, reach)
     // Flex the elbow toward the shoulder when the palm is flat on the rail.
@@ -37,6 +40,18 @@ export function skin(light: Light, side: number) {
     const palm = smoothstep(0.052, 0.103, g.x)
     const bend = sin(kick).mul(free).mul(0.015).sub(light.squeeze.mul(0.081))
     const curl = smoothstep(0.124, 0.174, reach).mul(light.squeeze)
+    const axis = uniform(arm.axis)
+    // Shortest arc from local +Z to the elbow. A gradual blend just
+    // behind the band lets the wrist hinge without tearing the mesh.
+    const v = vec3(axis.y.negate(), axis.x, 0)
+    const point = g.sub(vec3(0, 0, 0.049))
+    const first = cross(v, point)
+    const rotated = first.add(cross(v, first).div(axis.z.add(1).max(0.01)))
+    const hinge = g.z
+        .sub(0.29)
+        .max(0)
+        .mul(smoothstep(0.27, 0.335, g.z))
+    const forearm = rotated.mul(smoothstep(0.052, 0.108, g.z)).add(uniform(arm.shoulder).mul(hinge))
     m.positionNode = vec3(
         g.x
             .mul(flex.mul(free).mul(0.193).add(1))
@@ -44,7 +59,9 @@ export function skin(light: Light, side: number) {
             .sub(palm.mul(light.squeeze).mul(0.016)),
         g.y.add(flex.mul(bend)),
         g.z.add(curl.mul(0.048)).add(smoothstep(0.102, 0.51, g.z).mul(light.squeeze).mul(0.228)),
-    ).add(vec3(-0.327, 0.601, 0.198).mul(elbow))
+    )
+        .add(forearm)
+        .add(vec3(-0.327, 0.601, 0.198).mul(elbow))
     const p = positionWorld
     const view = normalize(cameraPosition.sub(p))
     const distance = length(p.sub(cameraPosition))

@@ -1,4 +1,5 @@
-import type { PerspectiveCamera, Mesh, Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
+import type { PerspectiveCamera, Mesh } from 'three'
 
 import { ease, tau } from './bay.ts'
 import { model } from './model.ts'
@@ -45,8 +46,40 @@ export function nick() {
     return p.geometry()
 }
 
+// The wrist leads. Rotate the forearm back toward an elbow in swimmer
+// space independently of the feathering palm. Never rotate a rail grip.
+export class Elbow {
+    readonly axis = new Vector3(0, 0, 1)
+    readonly shoulder = new Vector3()
+    readonly inverse = new Quaternion()
+    aim(hand: Mesh, side: number, amount: number, wide: number) {
+        const direction = this.axis
+        direction
+            .set(side * (0.248 + 0.23 * wide), -0.42, 0.03)
+            .sub(hand.position)
+            .normalize()
+        const shoulder = this.shoulder
+        shoulder
+            .set(0.19 * side, -0.295, 0.112)
+            .sub(hand.position)
+            .addScaledVector(direction, -0.302)
+            .normalize()
+        direction.applyQuaternion(this.inverse.copy(hand.quaternion).invert())
+        direction.x *= -side
+        direction.multiplyScalar(amount)
+        direction.z += 1 - amount
+        direction.normalize()
+        shoulder.applyQuaternion(this.inverse)
+        shoulder.x *= -side
+        shoulder.sub(direction).multiplyScalar(amount)
+    }
+}
+function blend(power: number, small: number, idle: number, stroke: number, paddle: number) {
+    return idle + power * (stroke + (paddle - stroke) * small - idle)
+}
 export function reach(
     hand: Mesh,
+    elbow: Elbow,
     cam: PerspectiveCamera,
     s: Swim,
     side: number,
@@ -54,18 +87,28 @@ export function reach(
     palm: Vector3,
     ladder: number,
 ) {
-    const ext = Math.cos(s.stroke * 0.5) * side
-    const recovery = Math.sin(s.stroke * 0.5) * side
+    const c = s.cycle
     const weak = side > 0 && s.hand.hurt
-    const power = motion * s.effort * (weak ? 1 - strain.weaker : 1)
-    const rest = Math.sin(s.breath + side) * 0.018
+    const power = s.effort * (weak ? 1 - strain.weaker : 1)
+    const rest = motion * Math.sin(s.breath + side) * 0.018
+    const scull = motion * Math.sin(s.breath * 1.78 + side * 0.34)
     const pulling = ease(s.time, tide.gather, tide.below)
     const drop = ease(s.time, tide.below + 2, tide.dark - 3)
-    const height = Math.tan((cam.fov * Math.PI) / 360)
-    const portrait = Math.min(1, cam.aspect)
-    const distance = (weak ? 0.358 : 0.34) + 0.14 * power * ext + 0.08 * pulling
-    const outside = 0.246 - (0.091 * power + 0.054 * pulling) * ext + 0.03 * recovery * power
-    const sink = 0.306 + rest + power * recovery * 0.127 - 0.09 * pulling + drop
+    const portrait = 1 - ease(cam.aspect, 0.44, 1.23)
+    const lateral = Math.abs(c.lateral)
+    const small = Math.min(1, c.reverse + lateral)
+    const sweep = Math.sin(c.angle)
+    const feather = Math.cos(c.angle)
+    const smallWidth = 0.207 + 0.058 * sweep + c.lateral * side * (0.063 * feather + 0.026)
+    const smallReach = 0.354 + 0.073 * c.reverse * feather + 0.045 * side * c.lateral * sweep
+    const width = blend(power, small, 0.215 + 0.031 * scull, c.width, smallWidth)
+    const outside = width - Math.max(0, width - 0.115) * 0.31 * portrait
+    const distance = blend(power, small, 0.34 + rest, c.reach, smallReach) + 0.07 * pulling + (weak ? 0.016 : 0)
+    const height = blend(power, small, 0.235 + rest, c.drop, 0.235 + 0.037 * sweep)
+    const sink = height * (1 + 0.32 * portrait) - 0.074 * pulling + drop
+    const pitch = blend(power, small, -0.08 + scull * 0.112, c.pitch, -0.13 + 0.23 * feather)
+    const yaw = blend(power, small, 0.29 + rest, c.yaw, 0.25 - 0.32 * sweep)
+    const roll = blend(power, small, -0.37 + 0.24 * scull, c.roll, -0.24 + feather * 0.45 + side * c.lateral * 0.36)
     const grip = s.hand.grip
     const shift = s.hand.tries > 1 ? 0.1 : -0.09
     const angle = s.hand.angle + shift
@@ -75,12 +118,12 @@ export function reach(
     const wobble = s.hand.straining ? motion * s.hand.tension * Math.cos(32 * s.hand.age) * 0.004 : 0
     const normal = 1 - grip - press - ladder
     hand.position.set(
-        normal * side * (outside * portrait + (s.holding && side < 0 ? 0.029 : 0.118) * (1 - portrait)) +
+        normal * side * (outside - (s.holding && side < 0 ? 0.048 : 0)) +
             ladder * (palm.x + side * 0.061) +
             side * grip * 0.324 * Math.cos(angle) -
             jerk * 0.075 +
             press * (palm.x + 0.01),
-        normal * (s.holding && side < 0 ? 0.106 - sink : -sink) * height +
+        normal * (s.holding && side < 0 ? 0.083 - sink : -sink) +
             ladder * (palm.y - 0.093) +
             grip * (side * 0.27 * Math.sin(angle) - 0.069 + wobble) -
             jerk * 0.085 -
@@ -92,12 +135,9 @@ export function reach(
             press * (-palm.z - 0.063),
     )
     hand.rotation.set(
-        normal * (-0.07 - 0.34 * recovery * power + 0.22 * pulling) +
-            0.694 * ladder +
-            0.45 * grip +
-            0.24 * jerk +
-            press * 1.25,
-        side * ((0.251 + rest) * normal + grip * 0.055) + 0.23 * jerk,
-        side * ((-0.28 + power * 0.44 * ext - (weak ? 0.36 : 0)) * normal - (grip + ladder) * 1.451) - jerk * 1.7,
+        normal * (pitch + 0.22 * pulling) + 0.694 * ladder + 0.45 * grip + 0.24 * jerk + press * 1.25,
+        side * (yaw * normal + grip * 0.055) + 0.23 * jerk,
+        side * ((roll - (weak ? 0.36 : 0)) * normal - (grip + ladder) * 1.451) - jerk * 1.7,
     )
+    elbow.aim(hand, side, normal, Math.max(0, width - 0.12))
 }

@@ -82,7 +82,7 @@ export function voices(ctx: BaseAudioContext) {
         const swell = 0.66 + 0.21 * Math.cos(seconds * 1.14) + 0.13 * Math.sin(seconds * 2.41)
         const quiet = 1 - ease(t, tide.lull - 4, tide.lull + 3) * (1 - ease(t, tide.shade, tide.shade + 12))
         const pull = 0.5 + 0.5 * Math.sin((t * tau) / course.foldS)
-        const exertion = (s.effort * (1 + Math.cos(s.stroke)) ** 3) / 8
+        const exertion = s.cycle.splash
         set(out.gain, mix.master * leave * ease(seconds, 0, 0.6), now, 0.12)
         set(air.frequency, 9200 - 8920 * wet, now, 0.067)
         set(wash.volume, mix.sea * swell * s.swell * quiet, now)

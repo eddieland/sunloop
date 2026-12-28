@@ -53,9 +53,11 @@ export function sheet(light: Light, side: number) {
     m.forceSinglePass = true
     const g = positionGeometry
     const uv = attribute('pigment', 'vec3').xy
-    const flow = light.cycle.mul(0.5)
-    const kick = smoothstep(-0.29, 0.91, cos(flow).mul(side)).mul(light.swimming)
-    const bend = g.z.mul(67).sub(light.time.mul(12)).add(g.x.mul(88))
+    const kick = light.swimming
+    const bend = g.z
+        .mul(67)
+        .sub(light.time.mul(12))
+        .add(g.x.mul(side * 88))
     const ripple = sin(bend).add(sin(bend.mul(1.77)).mul(0.52))
     const lip = uv.x.mul(-0.5).add(0.6)
     m.positionNode = vec3(g.x, g.y.add(lip.mul(ripple).mul(0.029)).mul(kick).sub(kick.oneMinus().mul(0.024)), g.z)
@@ -82,7 +84,8 @@ export function sheet(light: Light, side: number) {
     const edge = smoothstep(0.18, 0.96, uv.x.add(run.b.mul(0.52)).sub(0.22))
         .oneMinus()
         .mul(sin(uv.y.mul(3.14)))
-    const opacity = smoothstep(0.27, 0.62, fleck).mul(0.73).add(0.09)
+    const trail = smoothstep(0.27, 0.604, uv.y.add(run.b.mul(0.15))).oneMinus()
+    const opacity = smoothstep(0.27, 0.62, fleck).mul(0.73).add(0.09).mul(trail)
     m.fragmentNode = vec4(color, edge.mul(kick).mul(opacity).mul(light.below.oneMinus()))
     return m
 }
@@ -104,8 +107,8 @@ export function droplets() {
 export function spray(light: Light, side: number) {
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
     const seed = attribute('pigment', 'vec3')
-    const age = fract(light.time.mul(seed.x.mul(1.27).add(1.37)).add(seed.z))
-    const kick = smoothstep(-0.28, 0.91, cos(light.cycle.mul(0.5)).mul(side)).mul(light.swimming)
+    const age = fract(light.cycle.mul(0.64).add(seed.z.mul(side)))
+    const kick = light.swimming
     const strength = kick.mul(light.below.oneMinus())
     const dir = seed.y.mul(2).sub(1).sign()
     const arc = age.mul(age.oneMinus()).mul(4)

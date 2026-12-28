@@ -42,3 +42,15 @@ Keep the cloud at 226 and the glimpse of the back at 246–264. The long pass st
 between passes. The first involuntary dip shows the turn from above. Give each choice its own last glance, then let the
 boat drift off the right brow. Tests follow the default bearing from 378 through 384 even while moving. A look still
 wins. In portrait the pen used to fence off both eyes, so it rolls clear before the approach.
+
+## Let the hands set the pace
+
+At full effort a surface cycle lasts 84 ticks. The catch rolls the palms out before the elbows spread. The head lifts 38
+mm on the pull. The hands gather under the chin before the kick, then stay out as speed falls. At depth a cycle takes
+just over two seconds and the pull travels past the hips. There is no stroke roll. Gentle motion removes the lift.
+Steering changes the target velocity on the next tick. Release carries the swimmer a fraction of a metre, then drag
+increases.
+
+For a strip, start with forward set to 1 and no guide. Draw ticks 89 to 166 at seven-tick intervals at both aspect
+ratios. The first portrait pass showed foam stretching back like a web, and the wide pass hid the start of recovery. Cut
+the foam back to the wrists, bring the fingers up sooner and check that the thumbs clear each other.
