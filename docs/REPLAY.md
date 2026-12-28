@@ -20,8 +20,9 @@ const desktop = lab.frame(1440, 900)
 console.log(phone.drawCalls, phone.triangles, phone.frameCalls, phone.textureMiB)
 ```
 
-- `start(minutes, choices)` resets the swim, queues choices in stable time order, steps to the requested minute and
-  stays paused. Each `at` is in seconds. Events run before the first tick beginning at that time.
+- `start(minutes, choices, seed = 1729)` resets the swim, queues choices in stable time order, steps to the requested
+  minute and stays paused. Each `at` is in seconds. Events run before the first tick beginning at that time. The seed
+  sets the sound and pulse variations. A normal swim draws a fresh seed.
 - `step(count = 1)` and `until(seconds)` run the same tick as live play without drawing. Use `start` to go back.
 - `pause(false)` resumes. `pause()` stops. A hidden tab or open menu suspends the live loop.
 - `frame(width, height, simple = currentSetting)` draws once at exactly those pixels and returns the canvas PNG as
@@ -41,10 +42,11 @@ after the title. To repeat a camera study by hand, advance the clock first and u
 
 For comparisons, use the same browser, backend, detail and viewport at device pixel ratio 1. Capture the whole page to
 include the controls. Compare PNGs byte for byte on the same system and inspect them at both sizes. The automated checks
-catch blank canvases, missed ticks and browser warnings or errors. They cannot tell whether a hand touches a rail.
+catch blank canvases, missed ticks and browser warnings or errors. They also press Enter in Explore and at the wheel.
+They cannot tell whether a hand touches a rail.
 
 These are full-detail WebGL 2 counts in headless Chromium. Draws, submitted triangles and renderer calls matched at 390
-× 844 and 1440 × 900. The opening uses an estimated 118.9 MiB and 174.6 MiB of textures respectively.
+× 844 and 1440 × 900. The opening uses an estimated 121.6 MiB and 177.2 MiB of textures respectively.
 
 | View                  |     Elapsed time | Draws | Triangles | Renderer calls |
 | --------------------- | ---------------: | ----: | --------: | -------------: |
@@ -57,14 +59,34 @@ These are full-detail WebGL 2 counts in headless Chromium. Draws, submitted tria
 | Deck · boat           |             40 s |   120 | 4,551,447 |             10 |
 | Cove                  |             35 s |    93 | 3,958,611 |              8 |
 | Wheel                 | 35 s + 136 ticks |    97 | 3,965,171 |              8 |
-| First drop · boat     |            351 s |    57 | 1,874,895 |              8 |
-| Under the mast · boat |            380 s |    63 | 1,876,431 |              8 |
-| Last light · float    |            394 s |    27 |   768,561 |              4 |
+| First drop · boat     |            351 s |    56 | 1,372,107 |              8 |
+| Under the mast · boat |            380 s |    62 | 1,373,643 |              8 |
+| Last light · float    |            394 s |    27 |   674,437 |              4 |
 
 A hull drawn in a shadow, a reflection and the main image counts three times. The texture estimate includes mipmaps,
 depth, reflection, refraction and full-detail multisampling after visiting the surface and deep water. Geometry,
 shaders, presentation and driver overhead are extra. Measure frame time on hardware. To check Lower detail, pass `true`
 as the third argument to `frame`, then pass `false` and compare the restored full view.
+
+## One stroke
+
+This samples a full cycle after the swimmer has gathered speed. Set `diving` to `true` for the longer pull. Each pair of
+frames shares a tick. Check when the thumbs part, the elbows leave the frame and the hands come back together.
+
+```js
+const lab = window.sunloop
+const diving = false
+lab.start(0, [{ at: 0, keys: { forward: 1, diving } }])
+const strip = []
+for (let i = 0; i < 12; i++) {
+    const tick = diving ? 109 + Math.round(i * 10.3) : 89 + 7 * i
+    lab.until(tick / 60)
+    strip.push([lab.frame(1440, 900, false), lab.frame(390, 844, false)])
+}
+```
+
+To check the sound without drawing, run `node tools/listen.ts` followed by `python tools/repeats.py` with NumPy
+installed. The seven-minute stereo render is `captures/swim.wav`. See [Decisions](DECISIONS.md) for the test results.
 
 ## Four pulls and two prints
 
