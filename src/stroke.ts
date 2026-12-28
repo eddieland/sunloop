@@ -59,11 +59,18 @@ export class Elbow {
     readonly runoff = uniform(0)
     readonly axis = new Vector3(0, 0, 1)
     readonly shoulder = new Vector3()
+    readonly pivot = uniform(0.29)
     readonly inverse = new Quaternion()
     aim(hand: Mesh, side: number, amount: number, wide: number) {
+        // The deep pull carries the wrist past the usual elbow target.
+        // Draw the elbow back and bend earlier along the mesh so the upper
+        // arm still extends towards the shoulder as the hands pass the hips.
+        const tuck = ease(hand.position.z, -0.15, -0.02) * amount
+        const pivot = 0.29 - 0.07 * tuck
+        this.pivot.value = pivot
         const direction = this.axis
         direction
-            .set(side * (0.248 + 0.23 * wide), -0.42, 0.03)
+            .set(side * (0.248 + 0.23 * wide), -0.42 + 0.08 * tuck, 0.03 + 0.24 * tuck)
             .sub(hand.position)
             .normalize()
         direction.applyQuaternion(this.inverse.copy(hand.quaternion).invert())
@@ -71,16 +78,15 @@ export class Elbow {
         direction.multiplyScalar(amount)
         direction.z += 1 - amount
         direction.normalize()
-        // Solve the upper arm to a fixed shoulder in torso space. The shader
-        // bends about the band at 49 mm and the elbow at 290 mm. Keep the
-        // last part of the mesh behind the shoulder when looking straight down.
+        // Solve from the band at 49 mm through the same pivot as the shader
+        // to a fixed shoulder in torso space. The mesh ends behind it.
         const shoulder = this.shoulder
             .set(0.22 * side, -0.29, 0.29)
             .sub(hand.position)
             .applyQuaternion(this.inverse)
         shoulder.x *= -side
         shoulder.z -= 0.049
-        shoulder.addScaledVector(direction, 0.049 - 0.29).multiplyScalar(1 / (0.43 - 0.29))
+        shoulder.addScaledVector(direction, 0.049 - pivot).multiplyScalar(1 / (0.43 - pivot))
         shoulder.sub(direction).multiplyScalar(amount)
     }
 }

@@ -53,10 +53,15 @@ export function skin(light: Light, side: number, arm: Elbow, nail = false) {
     const point = g.sub(vec3(0, 0, 0.049))
     const first = cross(v, point)
     const rotated = first.add(cross(v, first).div(axis.z.add(1).max(0.01)))
-    const hinge = g.z
-        .sub(0.29)
+    // Integrate a linear ramp across the hinge. Its slope stays between
+    // zero and one, so the skin cannot fold back inside the bend.
+    const span = 0.1
+    const offset = g.z.sub(arm.pivot)
+    const ramp = offset.add(span / 2).clamp(0, span)
+    const hinge = offset
+        .sub(span / 2)
         .max(0)
-        .mul(smoothstep(0.27, 0.335, g.z))
+        .add(ramp.mul(ramp).mul(0.5 / span))
     const forearm = rotated.mul(smoothstep(0.052, 0.108, g.z)).add(uniform(arm.shoulder).mul(hinge))
     m.positionNode = vec3(
         g.x
