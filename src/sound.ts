@@ -3,28 +3,42 @@ import { Ear, Seascape } from './hearing.ts'
 import mixer from './mixer.ts?worker&url'
 import type { Swim } from './swim.ts'
 
-// The worklet keeps the sample clock off the draw thread. A non-secure
-// local preview may lack worklets. Queue short, newly synthesised buffers
-// there, using exactly the same instrument and controls.
+// Keep the sample clock off the drawing thread. Where worklets aren't
+// available, queue short buffers built from the same 128-frame blocks.
 export class Sound {
     context: AudioContext | null = null
     private node: AudioWorkletNode | null = null
     private readonly ear = new Ear()
+    private clock: Swim['clock'] | null = null
+    private output: GainNode | null = null
+    private starting = false
+    private readonly transfers: Transferable[] = []
     private ready = false
     private next = 0
     private fallback: Seascape | null = null
+    private readonly queued = new Set<AudioBufferSourceNode>()
+    private readonly left = new Float32Array(128)
+    private readonly right = new Float32Array(128)
     active = false
-    private async connect(ctx: AudioContext) {
+    private async connect(ctx: AudioContext, output: GainNode) {
         try {
             if ('audioWorklet' in ctx) {
                 await ctx.audioWorklet.addModule(mixer)
                 this.node = new AudioWorkletNode(ctx, 'sunloop', { numberOfInputs: 0, outputChannelCount: [2] })
-                this.node.connect(ctx.destination)
+                this.node.connect(output)
             }
         } catch {
             this.node = null
         }
         this.ready = true
+    }
+    private clearQueue() {
+        for (const source of this.queued) {
+            source.stop()
+            source.disconnect()
+        }
+        this.queued.clear()
+        this.next = 0
     }
     enable(on: boolean) {
         if (on === this.active) {
@@ -32,37 +46,75 @@ export class Sound {
         }
         this.active = on
         if (!on) {
-            void this.context?.suspend()
+            this.clearQueue()
+            this.node?.port.postMessage('hold', this.transfers)
+            if (this.output && this.context) {
+                this.output.gain.cancelScheduledValues(this.context.currentTime)
+                this.output.gain.setValueAtTime(0, this.context.currentTime)
+                void this.context.suspend()
+            }
         } else if (typeof AudioContext !== 'undefined') {
             if (!this.context) {
                 this.context = new AudioContext()
-                void this.connect(this.context)
+                this.output = this.context.createGain()
+                this.output.gain.value = 0
+                this.output.connect(this.context.destination)
+                void this.connect(this.context, this.output)
             }
+            // Resume in the gesture. Open the gain only after a fresh
+            // snapshot, so a second start can't play the previous swim.
+            this.starting = true
             void this.context.resume()
         }
     }
     update(s: Swim) {
         const ctx = this.context
-        if (!this.active || !ctx || !this.ready) {
+        const output = this.output
+        if (!this.active || !ctx || !output || !this.ready) {
             return
         }
-        const restart = s.clock.timeS < this.ear.seconds || s.seed !== this.ear.seed
+        const gap = s.clock.timeS - this.ear.seconds
+        const restart = s.clock !== this.clock || gap < 0 || s.seed !== this.ear.seed || (this.starting && gap > 0.1)
+        this.clock = s.clock
         this.ear.read(s)
+        if (restart) {
+            this.node?.port.postMessage('reset', this.transfers)
+            this.clearQueue()
+            this.fallback = null
+        }
+        if (this.starting || restart) {
+            const now = ctx.currentTime
+            output.gain.cancelScheduledValues(now)
+            output.gain.setValueAtTime(0, now)
+            output.gain.linearRampToValueAtTime(1, now + 0.026)
+            this.starting = false
+        }
         if (this.node) {
-            this.node.port.postMessage(this.ear, [])
+            this.node.port.postMessage(this.ear, this.transfers)
             return
         }
-        if (!this.fallback || restart) {
-            this.fallback = new Seascape(ctx.sampleRate, s.seed)
-        }
-        if (this.next - ctx.currentTime > 0.065) {
+        if (this.next - ctx.currentTime > 0.05) {
             return
         }
-        const buffer = ctx.createBuffer(2, 3072, ctx.sampleRate)
-        this.fallback.render(this.ear, buffer.getChannelData(0), buffer.getChannelData(1))
+        this.fallback ??= new Seascape(ctx.sampleRate, s.seed)
+        const blocks = Math.ceil((ctx.sampleRate * 0.05) / this.left.length)
+        const buffer = ctx.createBuffer(2, blocks * this.left.length, ctx.sampleRate)
+        for (let i = 0; i < buffer.length; i += this.left.length) {
+            this.fallback.render(this.ear, this.left, this.right)
+            buffer.copyToChannel(this.left, 0, i)
+            buffer.copyToChannel(this.right, 1, i)
+        }
         const source = ctx.createBufferSource()
         source.buffer = buffer
-        source.connect(ctx.destination)
+        source.connect(output)
+        this.queued.add(source)
+        source.addEventListener(
+            'ended',
+            () => {
+                this.queued.delete(source)
+            },
+            { once: true },
+        )
         this.next = Math.max(ctx.currentTime, this.next)
         source.start(this.next)
         this.next += buffer.duration

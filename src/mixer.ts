@@ -13,11 +13,16 @@ class Mixer extends AudioWorkletProcessor {
     sea: Seascape | null = null
     constructor() {
         super()
-        this.port.addEventListener('message', (event: MessageEvent<Ear>) => {
+        this.port.addEventListener('message', (event: MessageEvent<Ear | 'reset' | 'hold'>) => {
             const next = event.data
-            if (!this.ear || this.ear.seed !== next.seed || this.ear.seconds > next.seconds) {
-                this.sea = new Seascape(sampleRate, next.seed)
+            if (next === 'hold' || next === 'reset') {
+                this.ear = null
+                if (next === 'reset') {
+                    this.sea = null
+                }
+                return
             }
+            this.sea ??= new Seascape(sampleRate, next.seed)
             this.ear = next
         })
         this.port.start()
