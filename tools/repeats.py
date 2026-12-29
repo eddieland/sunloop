@@ -1,4 +1,7 @@
 """Run after node tools/listen.ts. Needs Python 3 and NumPy."""
+import re
+import subprocess
+import sys
 import wave
 from pathlib import Path
 
@@ -66,9 +69,55 @@ def periodicity(samples, rate):
     b = (1-(lag-i))*delta[i:-1] + (lag-i)*delta[i+1:]
     print('2.74 Hz envelope change correlation by band', np.round(
         (a*b).sum(axis=0)/np.sqrt((a*a).sum(axis=0)*(b*b).sum(axis=0)), 5))
+    scan(envelope)
 
 
-with wave.open(str(Path('captures/swim.wav')), 'rb') as audio:
+def scan(envelope):
+    # Remove slow changes of scene with a centred 3 second running mean.
+    # Unlike the differences above, a smooth repeated swell will show up here.
+    padded = np.pad(envelope, ((150, 150), (0, 0)), mode='edge')
+    sums = np.vstack((np.zeros(envelope.shape[1]), padded.cumsum(axis=0)))
+    residual = envelope - (sums[301:] - sums[:-301]) / 301
+    n = len(residual)
+    fft = np.fft.rfft(residual, n=2*n, axis=0)
+    ac = np.fft.irfft(abs(fft)**2, n=2*n, axis=0)[:n]
+    ac /= np.maximum(ac[0], 1e-12)
+    for i, band in enumerate(('0–200', '200–600', '600–2100', '2100–6000', '6000+')):
+        col = ac[:, i]
+        maxima = np.flatnonzero((col[1:-1] > col[:-2]) & (col[1:-1] >= col[2:])) + 1
+        lags = maxima[(maxima >= 35) & (maxima <= 6000)]
+        if len(lags):
+            lag = lags[col[lags].argmax()]
+            print(f'{band:>10} Hz: strongest recurrence {col[lag]:.3f} at {lag/100:g} s')
+
+
+def levels(path):
+    # FFmpeg's EBU R128 meter uses oversampled true peaks. Read the actual
+    # delivery file. The phone is a deliberately band-limited mono proxy.
+    for name, chain in (
+        ('stereo', ''),
+        ('left', 'pan=mono|c0=c0,'),
+        ('right', 'pan=mono|c0=c1,'),
+        ('mono', 'pan=mono|c0=0.5*c0+0.5*c1,'),
+        ('phone', 'pan=mono|c0=0.5*c0+0.5*c1,highpass=f=350,highpass=f=350,lowpass=f=6500,'),
+    ):
+        log = subprocess.run([
+            'ffmpeg', '-nostats', '-hide_banner', '-i', str(path), '-af',
+            chain + 'ebur128=peak=true', '-f', 'null', '-',
+        ], check=True, capture_output=True, text=True).stderr
+        summary = log.split('Summary:')[-1]
+        integrated, spread, peak = (float(re.search(rf'{key}:\s*([-\d.]+)', summary)[1])
+                                    for key in ('I', 'LRA', 'Peak'))
+        windows = re.findall(r' t:\s*([.\d]+).*? M:\s*([-\d.]+)\s+S:\s*([-\d.]+)', log)
+        moment, short = (max((float(row[i]), float(row[0])) for row in windows) for i in (1, 2))
+        print(f'{name}: {integrated} LUFS, {spread} LU range, {peak} dBTP, '
+              f'max 400 ms {moment[0]} at {moment[1]:.1f} s, 3 s {short[0]} at {short[1]:.1f} s')
+        if name == 'stereo' and (peak > -3 or integrated > -20 or short[0] > -16):
+            raise ValueError('Check mix headroom, integrated or short-term level')
+
+
+path = Path('captures/swim.wav')
+with wave.open(str(path), 'rb') as audio:
     rate = audio.getframerate()
     assert rate == 48000 and audio.getnchannels() == 2 and audio.getsampwidth() == 2
     pcm = np.frombuffer(audio.readframes(audio.getnframes()), dtype='<i2').reshape(-1, 2)
@@ -77,6 +126,8 @@ with wave.open(str(Path('captures/swim.wav')), 'rb') as audio:
     print(f'{len(pcm)/rate:g} s. Last {(len(pcm)-end)/rate:.3f} s silent.')
     x = pcm.astype('f') / 32768
     print(f'Peak {20*np.log10(abs(x).max()):.2f} dBFS. RMS {10*np.log10(np.mean(x*x)):.2f} dBFS.')
-    active = x[:end//rate*rate]
-    check(spectra(active, rate))
-    periodicity(active, rate)
+    check(spectra(x, rate))
+    periodicity(x[:end//rate*rate], rate)
+
+if '--levels' in sys.argv:
+    levels(path)
