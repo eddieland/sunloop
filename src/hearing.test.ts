@@ -95,3 +95,83 @@ test('the quiet interval follows the tide even after a long hold', () => {
     assert.equal(energy(pose({ seconds: 291, time: 216, work: 1, splash: 1 })), 0)
     assert.ok(energy(pose({ seconds: 291, time: 239 })) > 0)
 })
+
+function bell(yaw: number, distance: number) {
+    const swim = new Swim()
+    swim.yaw = yaw
+    swim.x = swim.bellX - distance
+    swim.z = swim.bellZ
+    swim.clock.timeS = 30
+    swim.rang = 30
+    const ear = new Ear()
+    const sea = new Seascape(48000, swim.seed)
+    const left = new Float32Array(128)
+    const right = new Float32Array(128)
+    let l = 0
+    let r = 0
+    let mono = 0
+    for (let i = 0; i < 120; i++) {
+        sea.render(ear.read(swim), left, right)
+        swim.clock.timeS += left.length / 48000
+        for (const [k, x] of left.entries()) {
+            const y = right[k] ?? Number.NaN
+            l += x * x
+            r += y * y
+            mono += ((x + y) / 2) ** 2
+        }
+    }
+    return { l, r, mono }
+}
+
+test('the bell changes ears on turning, falls off with distance and survives mono', () => {
+    const east = bell(0, 2)
+    const west = bell(Math.PI, 2)
+    assert.ok(east.r > 2 * east.l)
+    assert.ok(west.l > 2 * west.r)
+    assert.ok(east.mono > 0.2 * (east.l + east.r))
+    assert.ok(east.mono > bell(0, 45).mono * 1.5)
+})
+test('a contact stays behind when the goal moves and the next pass follows the turn', () => {
+    const s = new Swim()
+    const ear = new Ear()
+    s.targetX = -1
+    s.targetZ = s.z
+    s.clock.timeS = 0.98
+    ear.read(s)
+    s.chime = 1
+    s.clock.timeS = 1.02
+    s.targetX = s.x + 1
+    s.time = 341
+    ear.read(s)
+    assert.ok(ear.contact.pan < 0 && ear.target.pan > 0)
+    const side = ear.passing.pan
+    s.yaw += Math.PI
+    ear.read(s)
+    assert.ok(ear.passing.pan * side < 0)
+    assert.ok(ear.contact.pan > 0 && ear.target.pan < 0)
+})
+
+test('turning through the strongest wash changes the leading ear, including the diffuse water', () => {
+    const swim = new Swim()
+    while (swim.time < 355) {
+        swim.tick()
+    }
+    for (const side of [-1, 1]) {
+        swim.yaw = side === 1 ? 0 : Math.PI
+        const ear = new Ear().read(swim)
+        assert.ok(ear.passing.pan * side > 0.6)
+        const sea = new Seascape(48000, swim.seed)
+        const left = new Float32Array(128)
+        const right = new Float32Array(128)
+        let l = 0
+        let r = 0
+        for (let i = 0; i < 150; i++) {
+            sea.render(ear, left, right)
+            for (const [k, x] of left.entries()) {
+                l += x * x
+                r += (right[k] ?? Number.NaN) ** 2
+            }
+        }
+        assert.ok((side * (r - l)) / (l + r) > 0.19)
+    }
+})

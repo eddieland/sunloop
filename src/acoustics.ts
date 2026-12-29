@@ -43,6 +43,34 @@ export class Lane {
     }
 }
 
+// Dot the source direction into the camera's right and forward vectors.
+// Distance softens the upper partials first. Straight above and below the
+// swimmer the two ears are equidistant, even during a turn.
+export class Bearing {
+    pan = 0
+    gain = 0
+    detail = 0
+    at(
+        head: { x: number; y: number; z: number; yaw: number; pitch: number },
+        x: number,
+        y: number,
+        z: number,
+        scale: number,
+    ) {
+        const dx = x - head.x
+        const dy = y - head.y
+        const dz = z - head.z
+        const distance = Math.hypot(dx, dy, dz)
+        const cos = Math.cos(head.yaw)
+        const sin = Math.sin(head.yaw)
+        const range = Math.max(distance, 0.8)
+        const front = ((dx * sin - dz * cos) * Math.cos(head.pitch) + dy * Math.sin(head.pitch)) / range
+        this.pan = (dx * cos + dz * sin) / range
+        this.gain = scale / (scale + distance)
+        this.detail = (0.77 + 0.23 * front) * (0.52 + 0.48 * this.gain)
+    }
+}
+
 // A zero Q selects a continuous oscillator. Otherwise feed fresh turbulence
 // through a two-integrator state variable bandpass. Normalise by its noise
 // power so that closing the band or using a different DAC rate doesn't
@@ -53,13 +81,16 @@ export class Source {
     private phase = 0
     private band = 0
     private low = 0
+    private readonly history = new Float32Array(256)
+    private index = 0
+    private lag = 0
     private l = 0
     private r = 0
     constructor(rate: number, seed: number) {
         this.rate = rate
         this.state = seed
     }
-    write(left: Float32Array, right: Float32Array, hz: number, level: number, side: number, q: number) {
+    write(left: Float32Array, right: Float32Array, hz: number, level: number, side: number | Bearing, q: number) {
         if (!level && !this.l && !this.r) {
             return
         }
@@ -67,8 +98,12 @@ export class Source {
         const g = Math.tan(step * 0.5)
         const k = q ? 1 / q : 0
         const a = 1 / (1 + g * (g + k))
-        const gain = q ? level * Math.sqrt((3 * k) / (a * g)) : level
-        const pan = clamp(side, -0.89, 0.89)
+        const local = typeof side === 'number'
+        const attenuation = local ? 1 : side.gain * (1 - (1 - side.detail) * ease(hz, 105, 1850))
+        const gain = level * attenuation * (q ? Math.sqrt((3 * k) / (a * g)) : 1)
+        const pan = clamp(local ? side : side.pan, -0.89, 0.89)
+        const lag = local ? 0 : pan * 0.00055 * this.rate
+        const delta = (lag - this.lag) / left.length
         const l = gain * Math.sqrt((1 - pan) * 0.5)
         const r = gain * Math.sqrt((1 + pan) * 0.5)
         const dl = (l - this.l) / left.length
@@ -90,9 +125,26 @@ export class Source {
             }
             this.l += dl
             this.r += dr
-            left[i] = (left[i] ?? 0) + value * this.l
-            right[i] = (right[i] ?? 0) + value * this.r
+            // For world sources the near ear leads. Slide the fractional
+            // delay through turns and retain some direct sound in both ears.
+            let far = value
+            if (!local) {
+                this.lag += delta
+                this.history[this.index] = value
+                const read = this.index + 256 - Math.abs(this.lag)
+                const base = Math.floor(read)
+                const a0 = this.history[base & 255] ?? 0
+                const a1 = this.history[(base + 1) & 255] ?? 0
+                far = 0.27 * value + 0.73 * (a0 + (a1 - a0) * (read - base))
+                this.index = (this.index + 1) & 255
+            }
+            left[i] = (left[i] ?? 0) + (this.lag > 0 ? far : value) * this.l
+            right[i] = (right[i] ?? 0) + (this.lag < 0 ? far : value) * this.r
         }
+        if (!level && !local) {
+            this.history.fill(0)
+        }
+        this.lag = lag
         this.l = l
         this.r = r
     }
@@ -158,15 +210,23 @@ export class Reflection {
     private position = 0
     private direct = 0
     private echo = 0
+    private travel = 0.75
     constructor(samples: number) {
         this.line = new Float32Array(Math.round(samples))
     }
-    sample(value: number, cutoff: number, wet: number) {
+    sample(value: number, cutoff: number, wet: number, distance: number) {
+        // Vary the path length slowly with depth and surface motion to
+        // avoid a fixed comb of resonances.
+        this.travel += (distance - this.travel) * (0.12 / this.line.length)
+        const read = this.position + (1 - this.travel) * this.line.length
+        const i = Math.floor(read)
+        const a = this.line[i % this.line.length] ?? 0
+        const b = this.line[(i + 1) % this.line.length] ?? 0
+        const back = a + (b - a) * (read - i)
         this.direct += cutoff * (value - this.direct)
-        const back = this.line[this.position] ?? 0
         this.echo += cutoff * (back - this.echo)
-        this.line[this.position] = this.direct + this.echo * 0.31
+        this.line[this.position] = this.direct + this.echo * 0.22
         this.position = (this.position + 1) % this.line.length
-        return this.direct + this.echo * 0.41 * wet
+        return this.direct + this.echo * 0.38 * wet
     }
 }

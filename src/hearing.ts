@@ -1,79 +1,11 @@
 import { decay, Drops, fraction, Lane, Reflection, Source, swell } from './acoustics.ts'
+import type { Bearing } from './acoustics.ts'
 import { clamp, ease, tau } from './bay.ts'
-import { actions, mix, strain, tide } from './pace.ts'
-import type { Swim } from './swim.ts'
+import type { Ear } from './listener.ts'
+import { actions, mix, pace, strain, tide } from './pace.ts'
+import { pressure } from './passage.ts'
 
-// Snapshot shared by the audio thread and the offline render. Keep both
-// clocks. Local noises keep moving during a hold, the tide cues wait.
-export class Ear {
-    seed = 0
-    seconds = 0
-    time = 0
-    water = 0
-    depth = 0
-    swell = 1
-    work = 0
-    splash = 0
-    turns = 0
-    breath = 0
-    pulse = 0
-    gasp = 0
-    ring = 0
-    bell = 0
-    kite = 0
-    mast = 0
-    bearing = 0
-    tension = 0
-    age = 0
-    cut = 0
-    clunk = false
-    surface = 0
-    lift = 0
-    vertical = 0
-    speed = 0
-    width = 0
-    drive = 0
-    side = 0
-    yaw = 0
-    air = 1
-    bpm = 0
-    read(s: Swim) {
-        this.seed = s.seed
-        this.seconds = s.clock.timeS
-        this.time = s.time
-        this.surface = s.surface
-        this.lift = s.y + s.cycle.lift - this.surface
-        this.water = 1 - ease(this.lift, 0.032, 0.232)
-        this.depth = Math.max(0, this.surface - s.y)
-        this.vertical = s.vy
-        this.speed = Math.hypot(s.vx, s.vz)
-        this.width = s.cycle.width
-        this.drive = s.cycle.drive
-        this.side = s.cycle.lateral
-        this.yaw = s.yaw
-        this.air = s.air
-        this.bpm = s.bpm
-        this.swell = s.swell
-        this.work = s.effort
-        this.splash = s.cycle.splash
-        this.turns = s.cycle.turns
-        this.breath = s.breath
-        this.pulse = this.seconds - s.beatAt
-        this.gasp = this.seconds - s.gasp
-        this.ring = this.seconds - s.chime
-        this.bell = this.seconds - s.rang
-        this.kite = this.seconds - s.began.kite
-        const dx = s.shipX - s.x
-        const dz = s.shipZ - s.z
-        this.mast = 1 / (1 + 0.063 * Math.hypot(dx, dz, s.shipY - s.y))
-        this.bearing = Math.sin(Math.atan2(dx, -dz) - s.yaw)
-        this.tension = s.hand.tension
-        this.age = s.hand.age
-        this.clunk = s.hand.tries === 3
-        this.cut = s.hand.cut
-        return this
-    }
-}
+export { Ear } from './listener.ts'
 
 export class Seascape {
     readonly rate: number
@@ -116,7 +48,7 @@ export class Seascape {
         }
         return lane
     }
-    private play(hz: number, gain: number, pan: number, q = 0) {
+    private play(hz: number, gain: number, pan: number | Bearing, q = 0) {
         const source = this.voices[this.index++]
         if (!source) {
             throw new RangeError('Missing voice')
@@ -125,46 +57,107 @@ export class Seascape {
     }
     private shore(s: Ear, holiday: number, wind: number) {
         const time = this.elapsed
-        // Three birds with different registers and contours. The last
-        // departure follows the visible pairs, even on a delayed tide.
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < s.birds.length; i++) {
+            const bird = s.birds[i]
+            if (!bird) {
+                continue
+            }
             const gull = this.lane(4 + i)
-            const age = gull.sample(time, 6 + i, 20 + 4 * i)
-            const q = age - 0.71 - 0.94 * i - gull.level * 0.63
-            const cry =
-                swell(q, 0.42 + 0.49 * gull.color) +
-                (gull.level < 0.56 ? 0 : 0.24 + 0.52 * gull.color) * swell(q - 0.57 - gull.color * 0.38, 0.47)
-            const away = 1 - ease(s.time, tide.offWatch - 8 + 4 * i, tide.offWatch + 5 + 4 * i)
-            const hz = 524 + 152 * i + 180 * gull.color + cry * (423 + 97 * wind) + 24 * Math.sin(q * 29)
-            const amp = mix.gull * gull.level * cry * away
-            this.play(hz, amp, gull.pan)
-            this.play(hz * 2.013, amp * 0.29, gull.pan)
+            const age = gull.sample(time, 5 + i, 20 + 4 * i) - 0.66 - i * 1.23 - gull.level
+            const rasp = fraction(gull.key, gull.count + 109)
+            const duration = 0.24 + 0.81 * gull.color
+            const cry = swell(age, duration)
+            const again = age - duration * (0.72 + rasp * 0.64)
+            const answer = gull.level < 0.61 ? 0 : swell(again, 0.19 + 0.34 * rasp) * gull.level
+            const away = 1 - ease(s.time, tide.offWatch - 6 + 4 * i, tide.offWatch + 8 + 4 * i)
+            const pitch = 563 + 152 * i + 175 * rasp + 21 * Math.sin(age * (21 + 14 * rasp))
+            const hz = pitch + 492 * cry - 173 * ease(age, 0, duration) + 316 * answer
+            const level = mix.gull * (cry + answer) * away * gull.level
+            this.play(hz, level, bird)
+            this.play(hz * (2.007 + 0.02 * rasp), level * (0.22 + 0.17 * wind), bird)
+            this.play(hz * 1.21, level * 0.24, bird, 3.8)
         }
-        // Unintelligible vowel clusters carrying from the beach.
+        // Sound carries off the strand in short, unintelligible clusters.
         for (let i = 0; i < 2; i++) {
             const crowd = this.lane(7 + i)
-            const age = crowd.sample(time, 2.4, 9.2) - 0.67 - 0.62 * i
+            const age = crowd.sample(time, 1.94, 10.3) - 0.55 - 1.52 * i
+            const cadence = 9 + 12 * crowd.level
             const syllables =
-                swell(age, 1.63) *
-                (0.53 + 0.39 * Math.sin(age * (11 + 7 * crowd.level) + crowd.pan * 4) + 0.08 * Math.cos(age * 32))
+                swell(age, 0.69 + 1.48 * crowd.color) *
+                (0.56 + 0.34 * Math.sin(age * cadence + crowd.pan * 4) + 0.1 * Math.cos(age * 32))
             const base = 137 + 95 * i + 67 * crowd.color + 22 * Math.sin(age * 9)
-            const level = holiday * syllables * crowd.level * 0.014
-            this.play(base, level, crowd.pan)
-            this.play(base * 2.007, level * 0.76, crowd.pan)
-            this.play(base * (i === 0 ? 4 : 3), level * 0.62, crowd.pan)
-            this.play(1070 + 380 * crowd.color, level * 0.41, crowd.pan, 0.9)
+            const level = holiday * syllables * crowd.level * 0.022
+            this.play(base, level * 0.63, s.beach)
+            this.play(base * 2.007, level * 0.81, s.beach)
+            this.play(base * (i === 0 ? 4 : 3), level * 0.46, s.beach)
+            this.play(860 + 560 * crowd.color, level * 0.71, s.beach, 1.73)
         }
+        const surf = this.lane(9).drift(time, 1.8, 5.3)
+        this.play(1140 + surf * 627, holiday * (0.008 + 0.016 * wind) * surf, s.beach, 0.72)
         const ropes = this.lane(10)
-        const knock = ropes.sample(time, 0.62, 6.72) - 0.52
+        const knock = ropes.sample(time, 0.86, 8.12 - 2.4 * wind) - 0.61
+        const second = knock - 0.12 - ropes.color * 0.31
+        const bounce = ropes.pan < -0.18 ? 0 : decay(second, 0.08, 0.009) * 0.56
+        const tail = ropes.pan < 0.68 ? 0 : decay(second - 0.09 - ropes.level * 0.23, 0.096, 0.012) * 0.27
         const ring =
-            (decay(knock, 0.18, 0.008) + decay(knock - 0.16 - ropes.color * 0.22, 0.106, 0.009) * 0.49) *
+            (decay(knock, 0.09 + 0.13 * ropes.color, 0.008) + bounce + tail) *
             ropes.level *
-            s.mast
-        const mast = 845 + 226 * ropes.color
-        const box = 1 - ease(s.time, tide.undertow, tide.open)
-        this.play(mast, ring * 0.066 * box, s.bearing)
-        this.play(mast * 2.67, ring * 0.032 * box, s.bearing)
-        this.play(1810, ring * 0.027 * box, s.bearing, 0.8)
+            (0.36 + wind) *
+            (1 - ease(s.time, tide.undertow, tide.open))
+        const mast = 795 + 221 * ropes.color
+        this.play(mast, ring * 0.061, s.mast)
+        this.play(mast * 2.67, ring * 0.029, s.mast)
+        this.play(1810, ring * 0.025, s.mast, 0.8)
+        this.play(223 + 119 * surf, (wind + 0.12) * surf * 0.016, s.pier, 3.5)
+
+        const age = s.bell + this.elapsed - s.seconds
+        const strike = fraction(this.seed, Math.round((s.seconds - s.bell) * pace.hz))
+        const bronze = decay(age, 0.78 + strike * 0.52, 0.017)
+        this.play(668, 0.095 * bronze, s.bellAt)
+        this.play(671.4, 0.036 * bronze, s.bellAt)
+        this.play(1732, 0.051 * decay(age, 0.18 + 0.2 * strike, 0.009), s.bellAt)
+        const reply = age - actions.replyS
+        this.play(239, 0.074 * decay(reply, 1.23), s.line)
+        this.play(623, 0.039 * decay(reply, 0.71), s.line)
+        const paper = this.lane(19)
+        const flutter = swell(paper.sample(time, 0.15, 1.49), 0.12 + paper.color * 0.33)
+        const thread = ease(s.kite, 0, 1) * (0.46 + wind) * paper.level
+        this.play(1200 + 590 * wind, thread * (0.008 + 0.026 * flutter), s.paper, 1.12)
+        this.play(395 + 315 * flutter, thread * 0.016 * flutter, s.paper, 2.1)
+    }
+
+    private gear(s: Ear) {
+        // A faint slosh at the floating target. A short hollow tap at
+        // contact, then water falling back. Small loops have a harder rim.
+        const touch = Math.round((s.seconds - s.ring) * pace.hz)
+        const size = fraction(this.seed, touch + 1302)
+        const tilt = fraction(this.seed, touch + 5163)
+        const small = s.leg >= 5 && s.leg <= 7
+        const age = s.ring + this.elapsed - s.seconds
+        const pitch = (small ? 861 : 581) + 186 * size
+        const tap = decay(age, 0.056 + 0.083 * tilt, 0.008)
+        const flick = decay(age - 0.039 - 0.097 * size, 0.037 + 0.038 * size, 0.012)
+        const rim = (0.83 + 0.29 * size) * (tap + tilt * 0.36 * flick)
+        const near = s.visible ? ease(s.target.gain, 0.25, 0.55) : 0
+        this.play(884 + 183 * s.splash, near * (0.006 + 0.011 * this.foam), s.target, 1.93)
+        this.play(pitch * (1 + 0.14 * tap), 0.064 * rim, s.contact)
+        this.play(pitch * (2.17 + 0.38 * tilt), 0.039 * rim, s.contact)
+        this.play(1080 + 530 * tilt, 0.018 * tap + 0.021 * flick, s.contact, 1.25)
+        this.play(350 + 270 * s.work, s.holding ? this.foam * 0.015 : 0, 0.21, 2.3)
+
+        const drag = fraction(this.seed, s.tries + 291)
+        const slip = decay(s.cut, 0.094)
+        const impact = decay(s.age - strain.slipS, 0.082 + 0.06 * drag)
+        const latch = s.tries === 3 ? decay(s.age - strain.latchS, 0.32) : 0
+        const grind = this.lane(20).drift(this.elapsed, 0.037, 0.31)
+        this.play(122 - latch * 61 + impact * 18 + 23 * drag, impact * 0.065 + latch * 0.082, s.wheel)
+        this.play(
+            313 + s.tension * 149 + slip * 670,
+            0.026 * s.tension * grind + 0.047 * slip + 0.024 * impact,
+            s.wheel,
+            1.42,
+        )
+        this.play(670 + 130 * grind, 0.013 * grind * s.tension * drag, s.wheel, 6)
     }
     private surface(s: Ear, dt: number) {
         const time = this.elapsed
@@ -212,12 +205,6 @@ export class Seascape {
             drops.write(this.left, this.right, 2 + 18 * flux, 0.078 * Math.min(1, flux), side * 0.56, 910 + 1320 * fizz)
         }
         this.shore(s, holiday, wind)
-        // Short responses from the things within reach.
-        this.play(1362, 0.065 * decay(s.ring, 0.23), 0)
-        this.play(668, 0.13 * decay(s.bell, 1.14), -0.33)
-        this.play(239, 0.094 * decay(s.bell - actions.replyS, 1.68), 0.52)
-        const thread = ease(s.kite, 0, 2) * (1 - ease(s.kite, 9, 15))
-        this.play(1170 + 110 * wind + 180 * thread, thread * 0.016, 0.34, 1.2)
     }
 
     private waterline(s: Ear, dt: number) {
@@ -286,7 +273,7 @@ export class Seascape {
 
         // Felt through the chest. The two valves don't shut at a fixed
         // interval. Little carries in open air, even when the rate is high.
-        const id = Math.round((s.seconds - s.pulse) * 60)
+        const id = Math.round((s.seconds - s.pulse) * pace.hz)
         const strength = fraction(this.seed, id + 8231)
         const gap = fraction(this.seed, id + 1377)
         const beat = s.pulse + extra
@@ -298,32 +285,45 @@ export class Seascape {
         this.play(103 + 21 * gap, 0.34 * weight * (first + 0.63 * second), -0.08, 2.4)
     }
     private distance(s: Ear) {
-        const wet = this.wet
-        const slip = decay(s.cut, 0.094)
-        const impact = decay(s.age - strain.slipS, 0.11)
-        const latch = s.clunk ? decay(s.age - strain.latchS, 0.32) : 0
-        this.play(122 - latch * 61 + impact * 18, impact * 0.065 + latch * 0.082, 0)
-        this.play(320 + s.tension * 122 + slip * 670, 0.017 * s.tension + 0.052 * slip + 0.021 * impact, 0.28, 1.2)
-        // At first only a distant fundamental and its fifth carry. Later a
-        // second call overlaps from the opposite bearing, below the waves.
-        const ageOfCall = this.lane(13)
-        const earlier = ageOfCall.sample(clamp(s.time - 116, 0, 220), 27, 61)
-        const last = s.time - tide.gather - 3 - ageOfCall.color * 5
-        const ageS = last < 0 ? earlier + Math.max(0, s.time - 336) : last
-        const near = ease(s.time, tide.undertow, tide.gather)
-        const length = 6.4 + ageOfCall.color * 4.6
-        const low = mix.lowHz + ageOfCall.level * 9 - 7 * near
-        const level = swell(ageS, length) * (mix.drone * 0.5 + 0.13 * near + wet * 0.031)
-        const voice = low + 1.6 * Math.sin(ageS * 0.52) + 0.18 * Math.sin(ageS * 3.8)
-        this.play(voice, level, -0.76)
-        this.play(voice * 2.014, level * 0.51, -0.76)
-        this.play(voice * 3.01, level * 0.29, -0.76)
-        const delay = ageS - length * 0.74
-        const answer = swell(delay, length * 1.35) * (0.13 + 0.06 * wet) * near
-        const reply = low * 0.917 + 2.03 * Math.sin(delay * 0.39)
-        this.play(reply, answer, 0.84)
-        this.play(reply * 2.03, answer * 0.63, 0.84)
-        this.play(reply * 3.024, answer * 0.34, 0.84)
+        // A long, uncertain sound across the bay. Each occurrence has its
+        // own contour and gaps. Let its upper texture carry on small speakers.
+        const call = this.lane(13)
+        const age = call.sample(Math.max(0, s.time - 116), 31, 59)
+        const length = 5.7 + 7.2 * call.color
+        const bend = fraction(this.seed, 517 + call.count)
+        const broken = 1 - (0.26 + bend * 0.67) * swell(age - 0.27 * length, 0.37 * length)
+        const ripple = this.lane(21).drift(this.elapsed, 0.13, 0.82)
+        const fold = swell(age, length) * broken * (0.54 + 0.46 * ripple)
+        const hz = mix.lowHz + 11 * call.level + 6.4 * bend - (3.6 + 4.2 * bend) * ease(age, 1, length)
+        const level = mix.drone * fold * (0.61 + 0.53 * this.wet) * (1 - ease(s.time, 301, 322))
+        const from = call.pan < 0 ? s.west : s.east
+        this.play(hz + ripple, level, from)
+        this.play(hz * 2.06 + 2 * ripple, level * 0.41, from, 6.7)
+        this.play(318 + 96 * bend, level * 0.19 * ripple, from, 4.8)
+
+        // The far pass and the rolling wake use the same 3D trajectory as
+        // the view. The displacement builds over seconds, then releases into
+        // the air. Leave space afterwards even as the distance closes.
+        const crest = pressure(s.time)
+        const surge = pressure(s.time - 0.94)
+        const recede = 1 - ease(s.time, 360, 382) * 0.76
+        const weight = s.clarity * (0.41 + 0.63 * this.wet) * recede
+        const rumble = this.lane(22).drift(this.elapsed, 0.54, 3.3)
+        const grain = this.lane(23).drift(this.elapsed, 0.12, 0.41)
+        const low = 31 + 7 * rumble + 1.38 * grain - 4.2 * crest
+        const voice = ease(rumble, 0.41, 0.91) * (1 - 0.76 * swell(s.time - 337, 7.3))
+        const body = weight * (0.18 + 0.78 * voice + 0.76 * crest)
+        this.play(low, body * 0.076, s.passing)
+        this.play(low * 1.87 + grain * 4, body * 0.039, s.passing, 4.1)
+        this.play(low * 3.23, body * 0.026 * grain, s.passing, 3.7)
+        this.play(366 + 84 * rumble, body * 0.014 * grain, s.passing, 2.8)
+        this.play(144 + 61 * rumble, weight * 0.145 * crest, s.passing, 1.26)
+        this.play(426 + 164 * grain, weight * 0.134 * surge, s.passing, 1.13)
+        // Displaced water spreads around us, but still favours the
+        // approaching side and falls away with the source.
+        const wake = weight * surge * s.passing.gain
+        this.play(814 + 172 * grain, wake * (0.072 + 0.102 * grain), 0.32 * s.passing.pan, 1.33)
+        this.play(206 + 69 * grain, wake * 0.233, 0.46 * s.passing.pan, 0.97)
     }
     render(s: Ear, left: Float32Array, right: Float32Array) {
         left.fill(0)
@@ -338,13 +338,16 @@ export class Seascape {
         this.surface(s, dt)
         this.waterline(s, dt)
         this.below(s)
+        this.gear(s)
+        this.distance(s)
         const cutoff = 1 - this.wet * Math.exp((-tau * (540 + 890 / (1 + s.depth))) / this.rate)
+        const transit = 0.41 + 0.46 * (s.depth / (s.depth + 9))
+        const motion = clamp(s.surface * 0.39, -0.11, 0.11)
         for (let i = 0; i < left.length; i++) {
-            left[i] = this.returnL.sample(left[i] ?? 0, cutoff, this.wet)
-            right[i] = this.returnR.sample(right[i] ?? 0, cutoff, this.wet)
+            left[i] = this.returnL.sample(left[i] ?? 0, cutoff, this.wet, transit + motion)
+            right[i] = this.returnR.sample(right[i] ?? 0, cutoff, this.wet, transit - motion)
         }
         this.body(s, dt)
-        this.distance(s)
         const hush = ease(s.time, tide.lull - 4, tide.lull + 4) * (1 - ease(s.time, tide.shade, tide.shade + 9))
         const last = 1 - ease(s.time, 386, 395)
         const still = ease(s.time, tide.lull + 4, tide.lull + 9) * (1 - ease(s.time, tide.shade - 6, tide.shade))
