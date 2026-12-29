@@ -95,14 +95,14 @@ export class Seascape {
         const surf = this.lane(9).drift(time, 1.8, 5.3)
         this.play(1140 + surf * 627, holiday * (0.008 + 0.016 * wind) * surf, s.beach, 0.72)
         const ropes = this.lane(10)
-        const knock = ropes.sample(time, 0.86, 8.12 - 2.4 * wind) - 0.61
+        const knock = ropes.sample(time, 0.86, 11.8 - 3.4 * wind) - 0.38 - 0.33 * ropes.level
         const second = knock - 0.12 - ropes.color * 0.31
         const bounce = ropes.pan < -0.18 ? 0 : decay(second, 0.08, 0.009) * 0.56
         const tail = ropes.pan < 0.68 ? 0 : decay(second - 0.09 - ropes.level * 0.23, 0.096, 0.012) * 0.27
         const ring =
-            (decay(knock, 0.09 + 0.13 * ropes.color, 0.008) + bounce + tail) *
+            (decay(knock, 0.04 + 0.18 * ropes.color, 0.006 + 0.018 * (1 - ropes.level)) + bounce + tail) *
             ropes.level *
-            (0.36 + wind) *
+            (0.21 + wind) *
             (1 - ease(s.time, tide.undertow, tide.open))
         const mast = 795 + 221 * ropes.color
         this.play(mast, ring * 0.061, s.mast)
@@ -135,13 +135,14 @@ export class Seascape {
         const small = s.leg >= 5 && s.leg <= 7
         const age = s.ring + this.elapsed - s.seconds
         const pitch = (small ? 861 : 581) + 186 * size
-        const tap = decay(age, 0.056 + 0.083 * tilt, 0.008)
-        const flick = decay(age - 0.039 - 0.097 * size, 0.037 + 0.038 * size, 0.012)
-        const rim = (0.83 + 0.29 * size) * (tap + tilt * 0.36 * flick)
+        const bounce = fraction(this.seed, touch + 739)
+        const tap = decay(age, 0.039 + 0.109 * tilt, (small ? 0.005 : 0.009) + 0.029 * size)
+        const flick = decay(age - 0.044 - 0.117 * size, 0.028 + 0.064 * size, 0.009)
+        const rim = (0.96 + 0.23 * size) * tap + ease(bounce, 0.26, 0.94) * 0.69 * flick
         const near = s.visible ? ease(s.target.gain, 0.25, 0.55) : 0
         this.play(884 + 183 * s.splash, near * (0.006 + 0.011 * this.foam), s.target, 1.93)
-        this.play(pitch * (1 + 0.14 * tap), 0.064 * rim, s.contact)
-        this.play(pitch * (2.17 + 0.38 * tilt), 0.039 * rim, s.contact)
+        this.play(pitch * (1 + 0.14 * tap - 0.07 * flick), 0.064 * rim, s.contact)
+        this.play(pitch * (2.17 + 0.38 * tilt), (0.026 + 0.027 * bounce) * tap, s.contact)
         this.play(1080 + 530 * tilt, 0.018 * tap + 0.021 * flick, s.contact, 1.25)
         this.play(350 + 270 * s.work, s.holding ? this.foam * 0.015 : 0, 0.21, 2.3)
 
@@ -193,12 +194,17 @@ export class Seascape {
             const fizz = this.lane(15 + i).drift(time, 0.037, 0.24)
             const force = fraction(this.seed, 7 * stroke + i + 382)
             const reach = side * (0.18 + 1.24 * s.width)
-            const spray = s.splash * (0.29 + force) * (1 + 0.45 * s.side * side) * (out ? 1 : 0.73)
+            // Only part of the fan breaks the surface. A crest catches
+            // the palm earlier, and the rest of the water drains off later.
+            const onset = 0.08 + 0.31 * fraction(this.seed, stroke * 7 + i + 384) - 0.11 * crest
+            const fan = swell(2 * s.turns - stroke - onset, 0.16 + 0.33 * force)
+            const burst = (0.16 + 0.37 * fizz + 1.17 * fan) * (0.33 + 0.91 * force)
+            const spray = s.splash * burst * (1 + 0.45 * s.side * side) * (out ? 1 : 0.73)
             const edge = (0.4 + fizz) * (curl + 0.62 * this.foam)
             const band = 580 + 1250 * lap.color + 419 * fizz
             this.play(225 + 233 * fizz + 140 * crest, wash * (0.005 + 0.009 * fizz) + curl * 0.018, side * 0.77, 0.87)
             this.play(band, 0.017 * edge, side * (0.53 + 0.28 * lap.color), 0.74)
-            this.play((out ? 430 : 780) + 660 * force + 342 * fizz, 0.026 * spray, reach, 0.86 + fizz)
+            this.play((out ? 430 : 780) + 660 * force + 342 * fizz, 0.023 * spray, reach, 0.86 + fizz)
             this.play(2100 + 2480 * fizz, (0.007 * edge + 0.009 * spray) * close, side * 0.65, 1.04)
             const drops = i ? this.sprayR : this.sprayL
             const flux = close * (0.12 * wind + edge + 1.4 * spray)

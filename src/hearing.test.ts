@@ -175,3 +175,44 @@ test('turning through the strongest wash changes the leading ear, including the 
         assert.ok((side * (r - l)) / (l + r) > 0.19)
     }
 })
+
+// Subtract the same water without a contact. Fresh background noise
+// shouldn't be enough for a repeated cue to pass this check.
+function isolatedTap(t: number) {
+    const s = new Swim()
+    s.targetZ = s.z
+    s.chime = t
+    const ear = new Ear()
+    const on = new Seascape(48000, s.seed)
+    const off = new Seascape(48000, s.seed)
+    const left = new Float32Array(128)
+    const right = new Float32Array(128)
+    const bed = new Float32Array(128)
+    const signal = new Float32Array(128 * 80)
+    for (let i = 0; i < signal.length; i += left.length) {
+        s.clock.timeS = t + i / 48000
+        on.render(ear.read(s), left, right)
+        ear.ring = 10
+        off.render(ear, bed, right)
+        for (const [k, x] of left.entries()) {
+            signal[i + k] = x - (bed[k] ?? Number.NaN)
+        }
+    }
+    return signal
+}
+
+test('successive rim contacts have distinct waveforms even at the same position', () => {
+    const first = isolatedTap(2)
+    const next = isolatedTap(4.45)
+    let cross = 0
+    let a = 0
+    let b = 0
+    for (const [i, x] of first.entries()) {
+        const y = next[i] ?? Number.NaN
+        a += x * x
+        b += y * y
+        cross += x * y
+    }
+    assert.ok(a > 0 && b > 0)
+    assert.ok(Math.abs(cross) < 0.5 * Math.sqrt(a * b))
+})
