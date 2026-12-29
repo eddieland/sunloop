@@ -1,3 +1,4 @@
+import { decay, Drops, fraction, Lane, Reflection, Source, swell } from './acoustics.ts'
 import { clamp, ease, tau } from './bay.ts'
 import { actions, mix, strain, tide } from './pace.ts'
 import type { Swim } from './swim.ts'
@@ -26,17 +27,37 @@ export class Ear {
     age = 0
     cut = 0
     clunk = false
+    surface = 0
+    lift = 0
+    vertical = 0
+    speed = 0
+    width = 0
+    drive = 0
+    side = 0
+    yaw = 0
+    air = 1
+    bpm = 0
     read(s: Swim) {
         this.seed = s.seed
         this.seconds = s.clock.timeS
         this.time = s.time
-        this.water = ease(s.surface - s.y - s.cycle.lift, -0.232, -0.032)
-        this.depth = s.depth
+        this.surface = s.surface
+        this.lift = s.y + s.cycle.lift - this.surface
+        this.water = 1 - ease(this.lift, 0.032, 0.232)
+        this.depth = Math.max(0, this.surface - s.y)
+        this.vertical = s.vy
+        this.speed = Math.hypot(s.vx, s.vz)
+        this.width = s.cycle.width
+        this.drive = s.cycle.drive
+        this.side = s.cycle.lateral
+        this.yaw = s.yaw
+        this.air = s.air
+        this.bpm = s.bpm
         this.swell = s.swell
         this.work = s.effort
         this.splash = s.cycle.splash
         this.turns = s.cycle.turns
-        this.breath = s.breath + 0.24 * Math.sin(0.39 * this.seconds + s.seed) + 0.15 * Math.sin(0.72 * this.seconds)
+        this.breath = s.breath
         this.pulse = this.seconds - s.beatAt
         this.gasp = this.seconds - s.gasp
         this.ring = this.seconds - s.chime
@@ -54,100 +75,6 @@ export class Ear {
     }
 }
 
-// Stateless draws for strokes and tides. Noise and each event lane have
-// their own streams, so an extra bubble cannot reschedule a passing bird.
-function fraction(seed: number, key: number) {
-    let n = Math.imul(seed ^ key, 0x45d9f3b)
-    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b)
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967296
-}
-function decay(age: number, tail: number, attack = 0.024) {
-    return age < 0 || age > tail * 9 ? 0 : ease(age, 0, attack) * Math.exp(-age / tail)
-}
-function swell(age: number, length: number) {
-    return ease(age, 0, length * 0.32) * (1 - ease(age, length * 0.36, length))
-}
-class Lane {
-    count = 0
-    previous = 0
-    at = 0
-    next = 0
-    color = 0
-    pan = 0
-    level = 0
-    readonly key: number
-    constructor(key: number) {
-        this.key = key
-    }
-    sample(t: number, short: number, long: number) {
-        while (t >= this.next) {
-            const k = ++this.count * 4
-            this.at = this.next
-            this.next += short + (long - short) * fraction(this.key, k)
-            this.color = fraction(this.key, k + 1)
-            this.pan = 2 * fraction(this.key, k + 2) - 1
-            this.previous = this.level
-            this.level = 0.38 + 0.62 * fraction(this.key, k + 3)
-        }
-        return t - this.at
-    }
-    drift(t: number, short: number, long: number) {
-        this.sample(t, short, long)
-        return this.previous + (this.level - this.previous) * ease(t, this.at, this.next)
-    }
-}
-
-// Both tone and filtered air carry their phase across blocks. A one-pole
-// pair cuts a band out of a fresh sample stream. No audio buffers loop.
-class Source {
-    readonly rate: number
-    state: number
-    phase = 0
-    slow = 0
-    fast = 0
-    l = 0
-    r = 0
-    constructor(rate: number, seed: number) {
-        this.rate = rate
-        this.state = seed
-    }
-    write(left: Float32Array, right: Float32Array, hz: number, gain: number, pan: number, noise = false) {
-        if (gain === 0 && this.l === 0 && this.r === 0) {
-            return
-        }
-        const length = left.length
-        const step = (tau * hz) / this.rate
-        const fast = 1 - Math.exp(-step * 1.7)
-        const slow = 1 - Math.exp(-step * 0.48)
-        const l = gain * Math.sqrt((1 - pan) * 0.5)
-        const r = gain * Math.sqrt((1 + pan) * 0.5)
-        const dl = (l - this.l) / length
-        const dr = (r - this.r) / length
-        for (let i = 0; i < length; i++) {
-            let value: number
-            if (noise) {
-                this.state = (Math.imul(this.state, 1664525) + 1013904223) >>> 0
-                const white = this.state / 2147483648 - 1
-                this.slow += (white - this.slow) * slow
-                this.fast += (white - this.fast) * fast
-                value = this.fast - this.slow
-            } else {
-                this.phase += step
-                if (this.phase >= tau) {
-                    this.phase -= tau
-                }
-                value = Math.sin(this.phase)
-            }
-            this.l += dl
-            this.r += dr
-            left[i] = (left[i] ?? 0) + value * this.l
-            right[i] = (right[i] ?? 0) + value * this.r
-        }
-        this.l = l
-        this.r = r
-    }
-}
-
 export class Seascape {
     readonly rate: number
     readonly seed: number
@@ -159,12 +86,28 @@ export class Seascape {
     private lowL = 0
     private lowR = 0
     private wet = 0
+    private elapsed = 0
+    private foam = 0
+    private rush = 0
+    private exertion = 0
+    private debt = 0
+    private breathAt = -10
+    private readonly sprayL: Drops
+    private readonly sprayR: Drops
+    private readonly bubbles: Drops
+    private readonly returnL: Reflection
+    private readonly returnR: Reflection
     private gain = 0
     constructor(rate: number, seed: number) {
         this.rate = rate
         this.seed = seed
-        this.lanes = Array.from({ length: 16 }, (_, k) => new Lane(seed + 2939 * (k + 1)))
-        this.voices = Array.from({ length: 48 }, (_, k) => new Source(rate, seed + 107813 * (k + 1)))
+        this.returnL = new Reflection(rate * 0.0317)
+        this.returnR = new Reflection(rate * 0.0523)
+        this.sprayL = new Drops(rate, seed + 143)
+        this.sprayR = new Drops(rate, seed + 527)
+        this.bubbles = new Drops(rate, seed + 817)
+        this.lanes = Array.from({ length: 24 }, (_, k) => new Lane(seed + 2939 * (k + 1)))
+        this.voices = Array.from({ length: 72 }, (_, k) => new Source(rate, seed + 107813 * (k + 1)))
     }
     private lane(n: number) {
         const lane = this.lanes[n]
@@ -173,15 +116,15 @@ export class Seascape {
         }
         return lane
     }
-    private play(hz: number, gain: number, pan: number, noise = false) {
+    private play(hz: number, gain: number, pan: number, q = 0) {
         const source = this.voices[this.index++]
         if (!source) {
             throw new RangeError('Missing voice')
         }
-        source.write(this.left, this.right, hz, gain, pan, noise)
+        source.write(this.left, this.right, hz, gain, pan, q)
     }
     private shore(s: Ear, holiday: number, wind: number) {
-        const time = s.seconds
+        const time = this.elapsed
         // Three birds with different registers and contours. The last
         // departure follows the visible pairs, even on a delayed tide.
         for (let i = 0; i < 3; i++) {
@@ -209,22 +152,7 @@ export class Seascape {
             this.play(base, level, crowd.pan)
             this.play(base * 2.007, level * 0.76, crowd.pan)
             this.play(base * (i === 0 ? 4 : 3), level * 0.62, crowd.pan)
-            this.play(1070 + 380 * crowd.color, level * 2.3, crowd.pan, true)
-        }
-        // A few notes drifting over from shore. Phrases change register,
-        // omit notes and disappear before the long quiet.
-        const air = this.lane(9)
-        const age = air.sample(time, 19, 38) - 5
-        const root = air.color > 0.53 ? 294 : 330
-        for (let i = 0; i < 4; i++) {
-            const draw = fraction(air.key, air.count * 133 + i)
-            const start = i * (0.73 + 0.35 * air.level) + i * i * 0.061 + draw * 0.32
-            const interval = draw < 0.28 ? 1 : draw < 0.51 ? 1.5 : draw < 0.79 ? 1.25 : 0.75
-            const note =
-                (draw < 0.19 ? 0 : decay(age - start, 0.57 + 0.35 * draw, 0.096)) *
-                holiday *
-                (1 - ease(s.time, 107, 142))
-            this.play(root * interval + air.pan * 2, note * (i === 2 ? 0.009 : 0.016) * air.level, air.pan * 0.74)
+            this.play(1070 + 380 * crowd.color, level * 0.41, crowd.pan, 0.9)
         }
         const ropes = this.lane(10)
         const knock = ropes.sample(time, 0.62, 6.72) - 0.52
@@ -236,67 +164,146 @@ export class Seascape {
         const box = 1 - ease(s.time, tide.undertow, tide.open)
         this.play(mast, ring * 0.066 * box, s.bearing)
         this.play(mast * 2.67, ring * 0.032 * box, s.bearing)
-        this.play(1810, ring * 0.175 * box, s.bearing, true)
+        this.play(1810, ring * 0.027 * box, s.bearing, 0.8)
     }
-    private surface(s: Ear) {
-        const seconds = s.seconds
-        const body = this.lane(0)
-        const roll = body.drift(seconds, 0.42, 2.47)
-        const ear = this.lane(1)
-        const lap = ear.sample(seconds, 0.37, 2.63)
-        const breeze = this.lane(2)
-        const wind = breeze.drift(seconds, 3.42, 12.2)
-        const gust = this.lane(3).drift(seconds, 1.3, 4.8)
-        const pan = Math.sin(seconds * 0.083 + 2.56 * wind)
+    private surface(s: Ear, dt: number) {
+        const time = this.elapsed
+        const roll = this.lane(0).drift(time, 0.52, 3.4)
+        const breeze = this.lane(2).drift(time, 3.42, 12.2)
+        const gust = this.lane(3).drift(time, 0.7, 4.8)
+        const wind = breeze * (0.33 + gust) * s.swell
+        const crest = ease(s.surface, -0.13, 0.18)
+        const close = 1 - ease(s.lift, 0.3, 1.6)
+        const wash = (0.105 + 0.895 * s.swell) * (0.38 + 0.62 * close) * (0.54 + 0.56 * roll + 0.37 * wind)
         const holiday = 1 - ease(s.time, 69, 196)
-        this.play(209 + 421 * roll, mix.sea * roll * s.swell, -0.47, true)
-        this.play(
-            610 + 938 * ear.color,
-            ear.level * 0.29 * swell(lap, 0.26 + 0.81 * ear.color) * s.swell,
-            ear.pan,
-            true,
-        )
-        this.play(530 + 1487 * gust, mix.breeze * wind * gust, pan, true)
-        this.play(164 + 344 * wind, 0.14 * gust, -pan, true)
-        this.play(1180 + 426 * roll, 0.064 * holiday * wind, 0.55, true)
-        this.shore(s, holiday, wind)
-        const stroke = Math.floor(s.turns)
-        const force = 0.71 + 0.55 * fraction(this.seed, stroke + 483)
-        const pitch = 622 + 704 * fraction(this.seed, stroke + 179)
-        this.play(pitch * (0.66 + s.splash * 0.7), s.splash * force * 0.46, body.pan * 0.49, true)
-        this.play(pitch * 0.37, s.work * force * 0.18 * (0.35 + s.splash), -0.24, true)
+        const direction = Math.sin(2.04 - s.yaw + 0.48 * (gust - 0.5))
+        this.play(132 + 90 * roll, 0.015 * wash, direction * 0.37, 0.84)
+        this.play(463 + 470 * crest, (0.004 + 0.01 * wind) * wash, -direction * 0.55, 0.6)
+        this.play(280 + 215 * gust, 0.012 * wind, direction, 0.67)
+        this.play(1120 + 1780 * wind, 0.006 * wind * gust, direction * 0.78, 0.52)
 
+        // A breaststroke moves both hands together. The opening fan, return
+        // and trailing wake carry different amounts of air on either side.
+        const stroke = Math.floor(s.turns * 2)
+        const out = stroke % 2 === 0
+        const travel = clamp(s.speed / 3.2)
+        const energy = s.work * s.drive * 0.38 + travel * 0.47
+        const foam = s.splash * (out ? 0.8 : 0.54) + energy * 0.25 + 0.52 * this.rush
+        this.foam += (foam - this.foam) * (1 - Math.exp(-dt / (foam > this.foam ? 0.038 : 0.34)))
+        this.play(188 + 163 * travel, 0.021 * energy, s.side * 0.48, 1.15)
+        for (let i = 0; i < 2; i++) {
+            const side = 2 * i - 1
+            const lap = this.lane(i ? 1 : 14)
+            const age = lap.sample(time, 0.21 + 0.24 * (1 - wind), 2.95 - 1.05 * wind)
+            const duration = 0.19 + 0.87 * lap.color
+            const curl = swell(age, duration) * lap.level * wash * (0.36 + 0.81 * crest)
+            const fizz = this.lane(15 + i).drift(time, 0.037, 0.24)
+            const force = fraction(this.seed, 7 * stroke + i + 382)
+            const reach = side * (0.18 + 1.24 * s.width)
+            const spray = s.splash * (0.29 + force) * (1 + 0.45 * s.side * side) * (out ? 1 : 0.73)
+            const edge = (0.4 + fizz) * (curl + 0.62 * this.foam)
+            const band = 580 + 1250 * lap.color + 419 * fizz
+            this.play(225 + 233 * fizz + 140 * crest, wash * (0.005 + 0.009 * fizz) + curl * 0.018, side * 0.77, 0.87)
+            this.play(band, 0.017 * edge, side * (0.53 + 0.28 * lap.color), 0.74)
+            this.play((out ? 430 : 780) + 660 * force + 342 * fizz, 0.026 * spray, reach, 0.86 + fizz)
+            this.play(2100 + 2480 * fizz, (0.007 * edge + 0.009 * spray) * close, side * 0.65, 1.04)
+            const drops = i ? this.sprayR : this.sprayL
+            const flux = close * (0.12 * wind + edge + 1.4 * spray)
+            drops.write(this.left, this.right, 2 + 18 * flux, 0.078 * Math.min(1, flux), side * 0.56, 910 + 1320 * fizz)
+        }
+        this.shore(s, holiday, wind)
         // Short responses from the things within reach.
         this.play(1362, 0.065 * decay(s.ring, 0.23), 0)
         this.play(668, 0.13 * decay(s.bell, 1.14), -0.33)
         this.play(239, 0.094 * decay(s.bell - actions.replyS, 1.68), 0.52)
         const thread = ease(s.kite, 0, 2) * (1 - ease(s.kite, 9, 15))
-        this.play(1170 + 110 * wind + 180 * thread, thread * 0.12, 0.34, true)
+        this.play(1170 + 110 * wind + 180 * thread, thread * 0.016, 0.34, 1.2)
     }
+
+    private waterline(s: Ear, dt: number) {
+        const before = this.wet
+        this.wet += (s.water - before) * (1 - Math.exp(-dt / (s.water > before ? 0.042 : 0.096)))
+        this.rush = Math.min(1, this.rush * Math.exp(-dt * 3.8) + Math.abs(this.wet - before))
+        // The ear clears slowly on the way up. Distance from the interface
+        // determines how much of the outside world is still transmitted.
+        const cutoff = 11400 * (1 - this.wet) ** 3 + 190 + 265 / (1 + s.depth)
+        const alpha = 1 - Math.exp((-tau * cutoff) / this.rate)
+        const outside = 1 - this.wet * (1 - 0.41 / (1 + s.depth * 0.42))
+        const left = this.left
+        const right = this.right
+        for (let i = 0; i < left.length; i++) {
+            this.lowL += ((left[i] ?? 0) - this.lowL) * alpha
+            this.lowR += ((right[i] ?? 0) - this.lowR) * alpha
+            left[i] = this.lowL * outside
+            right[i] = this.lowR * outside
+        }
+    }
+
     private below(s: Ear) {
-        const panic = ease(s.time, tide.measure, tide.below)
         const wet = this.wet
-        const wind = this.lane(11).drift(s.seconds, 1.36, 4.84)
-        this.play(118 + 95 * wind, wet * (0.31 + 0.37 * wind + 0.26 * panic), 0.13, true)
-        const bubbles = this.lane(12)
-        const age = bubbles.sample(s.seconds, 0.131, 1.09)
-        const group = decay(age, 0.072, 0.009) + bubbles.color * 0.68 * decay(age - 0.11, 0.061, 0.008)
-        const bubble = wet * (0.36 + s.work) * bubbles.level * group
-        this.play(234 + 464 * bubbles.color + age * 1280, bubble * 0.069, bubbles.pan)
-        this.play(1870, bubble * 0.112, bubbles.pan, true)
-        const inhale = Math.sin(s.breath)
-        const effort = 0.5 + s.work * 0.65 + panic * 0.66
-        const rasp = 1 + 0.19 * Math.sin(s.seconds * 0.97) + 0.18 * Math.cos(s.seconds * 1.67)
-        const air = mix.breath * effort * (1 - wet * 0.94) * Math.abs(inhale) ** 2.6 * rasp
-        this.play(782 + 272 * inhale + 119 * wind, air + decay(s.gasp, 0.5, 0.08) * 0.39, -0.097, true)
-        const lub = decay(s.pulse, 0.045 + 0.021 * wind)
-        const dub = decay(s.pulse - 0.153 - 0.032 * wind, 0.076)
-        this.play(56 + lub * 33 + dub * 21, (lub + 0.56 * dub) * mix.heart * (0.12 + 0.55 * wet + panic), 0)
+        const compression = s.depth / (s.depth + 7)
+        const flow = this.lane(11).drift(this.elapsed, 1.36, 4.84)
+        const current = wet * (0.42 + 0.47 * flow + 0.63 * compression)
+        const motion = clamp((Math.abs(s.vertical) + s.speed) / 4)
+        this.play(98 - 57 * compression + 19 * flow, current * 0.027, -0.12, 1.7)
+        this.play(161 + 84 * flow, 0.013 * current, 0.52, 0.96)
+        this.play(212 + 159 * motion, wet * (0.023 * motion + 0.012 * s.work * s.drive), s.side * 0.6 - 0.24, 0.92)
+        this.play(332 + 260 * flow, 0.032 * this.rush, 0.17, 0.74)
+        const trail = this.lane(12)
+        const age = trail.sample(this.elapsed, 0.38, 3.41)
+        const air = swell(age, 0.12 + 0.69 * trail.color) * trail.level * wet
+        const flux = air * (0.46 + 0.56 * s.work) + this.rush + wet * this.foam
+        this.play(552 + 290 * trail.color, flux * 0.011, trail.pan * 0.66, 1.64)
+        this.bubbles.write(this.left, this.right, 1.2 + 41 * flux, 0.069 * flux, trail.pan * 0.61, 470 + 327 * flow)
+    }
+
+    private body(s: Ear, dt: number) {
+        const load = Math.max(s.work, s.tension, clamp((s.bpm - mix.restBpm) / 68))
+        this.exertion += (load - this.exertion) * (1 - Math.exp(-dt / (load > this.exertion ? 0.79 : 4.9)))
+        this.debt = Math.max(1 - s.air, this.debt * Math.exp(-dt * 0.53))
+        const extra = this.elapsed - s.seconds
+        if (s.gasp >= 0 && s.gasp < 1) {
+            this.breathAt = s.seconds - s.gasp
+        }
+        const drift = this.lane(18).drift(this.elapsed, 2.8, 7.1)
+        const cycle = (s.breath + (extra * tau * (1 + 0.52 * s.work)) / mix.inhaleS) / tau + 0.37 * drift
+        const count = Math.floor(cycle)
+        const width = fraction(this.seed, count + 43)
+        const shape = fraction(this.seed, count + 2175)
+        const u = cycle - count
+        const draw = swell(u - 0.03 * shape, 0.24 + 0.16 * width)
+        const letOut = swell(u - 0.37 - 0.16 * width, 0.29 + 0.17 * shape)
+        const rasp = this.lane(17).drift(this.elapsed, 0.026, 0.114)
+        const age = this.elapsed - this.breathAt
+        const refill = decay(age, 0.28 + this.debt * 0.66, 0.115 + width * 0.07)
+        const effort = 0.27 + this.exertion * 0.61 + this.debt * 0.48
+        const breath = mix.breath * (1 - this.wet) * (0.056 + 0.041 * rasp)
+        const inhale = draw * effort * ease(age, 0.45, 1.6) + (0.73 + 3.9 * this.debt) * refill
+        const exhale = letOut * effort * (0.53 + width * 0.25) * ease(age, 0.7, 1.36)
+        this.play(375 + 223 * shape + 87 * inhale, breath * (0.54 * inhale + exhale), 0.065, 1.43)
+        this.play(960 + 264 * rasp + 319 * draw, breath * (inhale + exhale * 0.36), -0.082, 1.26)
+        this.play(2310 + 320 * width, breath * (0.39 * inhale + 0.12 * exhale), 0.158, 0.91)
+
+        // Felt through the chest. The two valves don't shut at a fixed
+        // interval. Little carries in open air, even when the rate is high.
+        const id = Math.round((s.seconds - s.pulse) * 60)
+        const strength = fraction(this.seed, id + 8231)
+        const gap = fraction(this.seed, id + 1377)
+        const beat = s.pulse + extra
+        const first = decay(beat, 0.036 + 0.045 * gap, 0.019 + strength * 0.014)
+        const second = decay(beat - 0.096 - 0.11 * gap, 0.043 + 0.038 * strength, 0.018)
+        const contact = 0.027 + this.wet * (0.22 + 0.36 * this.debt) + 0.081 * this.exertion
+        const weight = mix.heart * contact * (0.34 + 0.63 * strength)
+        this.play(49 + 19 * first + 16 * second, weight * (first + 0.43 * second), 0)
+        this.play(103 + 21 * gap, 0.34 * weight * (first + 0.63 * second), -0.08, 2.4)
+    }
+    private distance(s: Ear) {
+        const wet = this.wet
         const slip = decay(s.cut, 0.094)
         const impact = decay(s.age - strain.slipS, 0.11)
         const latch = s.clunk ? decay(s.age - strain.latchS, 0.32) : 0
         this.play(122 - latch * 61 + impact * 18, impact * 0.065 + latch * 0.082, 0)
-        this.play(320 + s.tension * 122 + slip * 670, 0.23 * s.tension + 0.49 * slip + 0.3 * impact, 0.28, true)
+        this.play(320 + s.tension * 122 + slip * 670, 0.017 * s.tension + 0.052 * slip + 0.021 * impact, 0.28, 1.2)
         // At first only a distant fundamental and its fifth carry. Later a
         // second call overlaps from the opposite bearing, below the waves.
         const ageOfCall = this.lane(13)
@@ -324,28 +331,30 @@ export class Seascape {
         this.left = left
         this.right = right
         this.index = 0
-        this.surface(s)
-        // Two worlds on either side of the ear. The change in bandwidth
-        // takes longer than the contact itself.
-        this.wet += (s.water - this.wet) * (1 - Math.exp(-left.length / (this.rate * 0.061)))
-        const cutoff = 11500 * (1 - this.wet) ** 3 + 365
-        const alpha = 1 - Math.exp((-tau * cutoff) / this.rate)
-        const outside = 1 - 0.81 * this.wet
-        for (let i = 0; i < left.length; i++) {
-            this.lowL += ((left[i] ?? 0) - this.lowL) * alpha
-            this.lowR += ((right[i] ?? 0) - this.lowR) * alpha
-            left[i] = this.lowL * outside
-            right[i] = this.lowR * outside
-        }
+        // Bound extrapolation between snapshots. Keep tide events on the
+        // simulation clock through holds, even at low display rates.
+        const dt = left.length / this.rate
+        this.elapsed = clamp(this.elapsed + dt, s.seconds, s.seconds + 0.065)
+        this.surface(s, dt)
+        this.waterline(s, dt)
         this.below(s)
+        const cutoff = 1 - this.wet * Math.exp((-tau * (540 + 890 / (1 + s.depth))) / this.rate)
+        for (let i = 0; i < left.length; i++) {
+            left[i] = this.returnL.sample(left[i] ?? 0, cutoff, this.wet)
+            right[i] = this.returnR.sample(right[i] ?? 0, cutoff, this.wet)
+        }
+        this.body(s, dt)
+        this.distance(s)
         const hush = ease(s.time, tide.lull - 4, tide.lull + 4) * (1 - ease(s.time, tide.shade, tide.shade + 9))
         const last = 1 - ease(s.time, 386, 395)
-        const target = mix.master * (1 - 0.93 * hush) * last * ease(s.seconds, 0, 0.67)
+        const still = ease(s.time, tide.lull + 4, tide.lull + 9) * (1 - ease(s.time, tide.shade - 6, tide.shade))
+        const target = mix.master * (1 - 0.89 * hush) * (1 - still) * last * ease(s.seconds, 0, 0.67)
         const change = (target - this.gain) / left.length
+        // Reserve reconstruction headroom even if several events coincide.
         for (let i = 0; i < left.length; i++) {
             this.gain += change
-            left[i] = Math.tanh((left[i] ?? 0) * this.gain)
-            right[i] = Math.tanh((right[i] ?? 0) * this.gain)
+            left[i] = 0.45 * Math.tanh(((left[i] ?? 0) * this.gain) / 0.45)
+            right[i] = 0.45 * Math.tanh(((right[i] ?? 0) * this.gain) / 0.45)
         }
         this.gain = target
     }
