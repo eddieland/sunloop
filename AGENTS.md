@@ -6,7 +6,7 @@ previews and the visible part of the README innocent. Keep every page noindex.
 
 ## See a moment
 
-Use Node 26, `npm ci`, then `npm run dev`. Open `/?lab` and wait for **Go swimming**. In the console, try this.
+Use Node 26, `pnpm install`, then `pnpm dev`. Open `/?lab` and wait for **Go swimming**. In the console, try this.
 
 ```js
 const lab = window.sunloop
@@ -23,9 +23,9 @@ canvas. See [Replay](docs/REPLAY.md) for the poses.
 
 ## Check a change
 
-- Run `npm run verify` and `npm run build`. Keep tests deterministic. Compare the same clock tick, choices, camera,
-  detail, backend and dimensions before and after. Run `npm run capture` and **open the PNGs** at both sizes. Use
-  `-- --all` for the twelve views. Software WebGL 2 checks pixels and counts. Check motion and sound on a device.
+- Run `pnpm verify` and `pnpm build`. Keep tests deterministic. Compare the same clock tick, choices, camera, detail,
+  backend and dimensions before and after. Run `pnpm capture` and **open the PNGs** at both sizes. Use `--all` for the
+  twelve views. Software WebGL 2 checks pixels and counts. Check motion and sound on a device.
 - Aim for smooth desktop play (about 16.7 ms per frame) and 30 fps on a recent phone (about 33 ms). Protect the water,
   hands and objects within reach. Keep Lower detail usable. Count all passes and report draw calls, triangles, renderer
   calls and texture MiB with pictures. Avoid per-frame allocations.

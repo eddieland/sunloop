@@ -23,15 +23,15 @@ during a swim to change sound, motion or detail.
 
 ## Run locally
 
-Use Node 26 and npm. A browser with WebGPU or WebGL 2 can play.
+Use Node 26 and pnpm. A browser with WebGPU or WebGL 2 can play.
 
 ```sh
-npm ci
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-Open the root of the address Vite prints. To check types, formatting, lint and tests, run `npm run verify`.
-`npm run build` writes a static site to `dist/`. Run `npm run preview` to serve it.
+Open the root of the address Vite prints. To check types, formatting, lint and tests, run `pnpm verify`. `pnpm build`
+writes a static site to `dist/`. Run `pnpm preview` to serve it.
 
 <details>
 <summary>Spoilers · Working on Sunloop</summary>
@@ -44,12 +44,12 @@ Open `/?lab` to pause time. [Replay instructions](docs/REPLAY.md) show how to re
 ending. To take pictures, install Playwright's Chromium once and run the capture script.
 
 ```sh
-npx playwright install --with-deps --only-shell chromium
-npm run capture
+pnpm exec playwright install --with-deps --only-shell chromium
+pnpm capture
 ```
 
-The script builds and serves the game, then saves four moments at two sizes in `captures/`. `npm run capture -- --all`
-takes all twelve. CI uploads the smaller set as the **captures** artifact.
+The script builds and serves the game, then saves four moments at two sizes in `captures/`. `pnpm capture --all` takes
+all twelve. CI uploads the smaller set as the **captures** artifact.
 
 Vercel builds production from `main`. Reserve `preview/<number>` for the workflow. Apply the `preview` label to a pull
 request from this repository to deploy its current head. The workflow removes the label and reports the result on the

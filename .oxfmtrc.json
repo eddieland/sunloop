@@ -8,5 +8,5 @@
   "sortImports": {
     "groups": ["builtin", "external", ["parent", "sibling", "index"], "style", "unknown"]
   },
-  "ignorePatterns": ["package-lock.json", "dist/**", "captures/**"]
+  "ignorePatterns": ["pnpm-lock.yaml", "dist/**", "captures/**"]
 }
