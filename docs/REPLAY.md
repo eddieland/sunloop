@@ -34,7 +34,7 @@ console.log(phone.drawCalls, phone.triangles, phone.frameCalls, phone.textureMiB
 
 ## Twelve views
 
-`npm run capture` saves the title, opening, wheel and last light. Add `-- --all` for the full set below.
+`pnpm capture` saves the title, opening, wheel and last light. Add `--all` for the full set below.
 [The capture script](../tools/capture.ts) contains the camera positions and inputs. It starts a fresh swim for each view
 after the title. To repeat a camera study by hand, advance the clock first and use
 `Object.assign(lab.swim, { x, y, z, pitch, yaw })` with the listed pose. Positive pitch looks up.
